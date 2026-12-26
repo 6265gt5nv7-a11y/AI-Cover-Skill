@@ -58,3 +58,23 @@ AI-Cover-Skill/
 本包代码 MIT；第三方代码许可见 THIRD_PARTY_NOTICES.md。模型与歌曲一律不含；
 词曲著作权归原作者，音色权重按各自许可，生成物仅限个人学习自用。
 
+## 从仓库开始使用
+
+本项目面向希望用自然语言指令完成本地音色转换的用户。建议在 Windows 和 Python 3.11 环境下先用短片段测试。只使用有权处理的音频与音色。
+
+1. 在仓库根目录执行 `python scripts/doctor.py`。首次检查可能提示缺少依赖或权重。
+2. 按上面的快速开始安装依赖与模型。无需 API 密钥，默认配置即可运行。可选环境变量见 [.env.example](.env.example)，脚本不会自动读取该文件。
+3. 生成测试样例并输出混音和检测报告。
+
+```powershell
+python tools/make_test_song.py --seconds 20 --out test_song.wav
+python scripts/pipeline.py --input test_song.wav --out-dir out/demo --voice feiyu --pitch 0 --mode lite --json out/demo/report.json
+```
+
+在支持本地脚本的智能体中，可输入「请阅读 SKILL.md，先检查运行环境，再用轻量模式处理 test_song.wav，输出到 out/demo 并解释检测结果」。合成样例仅验证流程。换用授权人声后，请试听歌词清晰度、破音与伴奏平衡。
+
+## 版本与验证范围
+
+archive-v1.0 至 archive-v2.2 为已有 ZIP 的历史快照，按版本顺序集中导入，提交时间为导入时间。导入时移除了依赖清单中的本机路径。原始开发未用 Git 跟踪。验证报告记载的是开发阶段的测试，具体限制见 [未验证事项](VERIFICATION.md)。
+
+混音等脚本的上游许可见 [dsh-cover-pipeline LICENSE](third_party/dsh-cover-pipeline-LICENSE.txt)。模型不随仓库发布，使用前请核对各自授权。
