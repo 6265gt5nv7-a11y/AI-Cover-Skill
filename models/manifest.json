@@ -1,4 +1,4 @@
-﻿{
+{
   "schema": "ai-cover-skill-models-v1",
   "note": "本清单只记录下载源与校验值，不随包分发任何模型权重。",
   "models": [
@@ -75,6 +75,24 @@
           "sources": [
             {"url": "https://huggingface.co/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/predictors/rmvpe.pt", "note": "官方"},
             {"url": "https://hf-mirror.com/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/predictors/rmvpe.pt", "note": "hf-mirror 镜像"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demucs-htdemucs",
+      "version": "htdemucs (随 demucs 4.1.0 发布)",
+      "name": "Demucs htdemucs 权重 - Lite 模式分离",
+      "required_by": "Lite 模式分离必装",
+      "optional": true,
+      "license": "MIT（demucs 项目，Meta）",
+      "files": [
+        {
+          "path": "demucs/955717e8-8726e21a.th",
+          "size_bytes": 84141911,
+          "sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+          "sources": [
+            {"url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th", "note": "官方（境外站点，国内可能慢/失败；手动导入方法见 models/README.md）"}
           ]
         }
       ]

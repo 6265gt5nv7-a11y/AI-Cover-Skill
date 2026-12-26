@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import SCRIPTS_DIR  # noqa: E402
+from _paths import SCRIPTS_DIR, resolve_mode  # noqa: E402
 
 SR = 44100
 
@@ -49,14 +49,16 @@ def main() -> int:
     ap.add_argument("--voices", required=True, help="逗号分隔的音色 id")
     ap.add_argument("--pitch", default="7", help="逗号分隔，如 7 或 7,12")
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--mode", default="standard", choices=["lite", "standard"])
+    ap.add_argument("--mode", default="auto", choices=["auto", "lite", "standard"])
     ap.add_argument("--protect", type=float, default=0.5)
     ap.add_argument("--index-rate", type=float, default=0.5)
     ap.add_argument("--stems-dir", default=None)
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--retries", type=int, default=2)
-    ap.add_argument("--json", action="store_true", help="只输出 JSON 结果")
+    ap.add_argument("--json", default=None, help="把报告写入该路径（JSON）")
     args = ap.parse_args()
+
+    args.mode = resolve_mode(args.mode)
 
     if not 15 <= args.duration <= 30:
         raise SystemExit("--duration 需在 15-30 秒之间")
@@ -140,6 +142,7 @@ def main() -> int:
     (out / "trial_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2),
                                            encoding="utf-8")
     if args.json:
+        Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         for c in report["candidates"]:

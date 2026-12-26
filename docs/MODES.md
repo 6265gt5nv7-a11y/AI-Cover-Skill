@@ -5,14 +5,20 @@
 
 ## 模式总览
 
-| 模式 | 适用人群 | 分离引擎 | 建议片段 | 首次下载（不含音色） |
+| 模式 | 适用人群 | 分离引擎 | 建议片段 | 依赖+模型+音色总下载（约，不含音色则减 0.1 GB） |
 |---|---|---|---|---|
-| **Lite** | 无独立显卡的笔记本/台式 | demucs htdemucs（CPU） | ≤ 90 s | ~534 MB（contentvec 361 + rmvpe 173） |
-| **Standard** | NVIDIA GPU（≥6 GB 显存） | MSST kim + karaoke | 整曲 | ~1.60 GB（kim 871 + karaoke 195 + contentvec 361 + rmvpe 173） |
+| **Lite** | 无独立显卡的笔记本/台式 | demucs htdemucs（CPU） | ≤ 90 s | **≈1.1 GB** |
+| **Standard** | NVIDIA GPU（≥6 GB 显存） | MSST kim + karaoke | 整曲 | **≈4.4 GB** |
 | **Pro** | Standard + 咬字/毛刺调优 | 同 Standard | 整曲 | 同 Standard |
 
-音色权重另计（每个约 50–100 MB）。torch 依赖：Lite=CPU 轮子约 0.2 GB；
-Standard/Pro=cu128 轮子约 2.6 GB（Windows x64）。
+构成明细：
+- Lite = torch CPU 0.2 GB + 其余 pip 依赖 0.15 GB + 模型 0.53 GB（contentvec 361 MB + rmvpe 173 MB）
+  + demucs 权重 0.08 GB + 音色 ~0.1 GB。
+- Standard = torch cu128 2.6 GB + 模型 1.7 GB（kim 871 MB + karaoke 195 MB + contentvec 361 MB
+  + rmvpe 173 MB）+ 音色 ~0.1 GB。
+
+> 本 ZIP 本身不含这些资源：依赖安装需 PyPI 镜像，模型需按 manifest 下载或手动导入。
+> `--mode auto`：无 GPU → lite，有 GPU → standard（doctor 会打印建议）。
 
 ## 实测耗时（本机）
 
@@ -20,11 +26,11 @@ Standard/Pro=cu128 轮子约 2.6 GB（Windows x64）。
 
 | 步骤 | 30 s 片段 | 说明 |
 |---|---|---|
-| demucs 分离 | **13.9 s（实测，本机 CPU）** | 首次还需下载 ~80 MB 权重（见下） |
+| demucs 分离 | **13.9 s（实测，本机 CPU）** | 权重已入 manifest（84,141,911 字节，SHA-256 门禁），`install.py models --mode lite` 显式下载；**不做境外隐式下载**，失败按 models/README.md 手动导入 |
 | RVC 换声 | **11.2 s（实测，合成素材）** | 真实密集人声会慢，估计 30–90 s/30s |
 
-> demucs 权重来自境外站点 dl.fbaipublicfiles.com，国内网络可能慢/失败：
-> 已提供手动导入方法（scripts/separate_lite.py 头部说明）。此点已列入 VERIFICATION 未验证项。
+> demucs 权重唯一官方源是境外站点 dl.fbaipublicfiles.com（未编造国内镜像）；国内下载慢/失败时
+> 用手机等设备下载后手动放入 `models/assets/demucs/955717e8-8726e21a.th`。
 
 ### Standard（GPU，RTX 5070 Ti）
 

@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import SCRIPTS_DIR  # noqa: E402
+from _paths import SCRIPTS_DIR, resolve_mode  # noqa: E402
 
 
 def run(cmd: list[str], dry: bool, retries: int) -> float:
@@ -46,7 +46,8 @@ def main() -> int:
     ap.add_argument("--voice", default=None, help="voice id under models/assets/voices/")
     ap.add_argument("--model", default=None, help="explicit .pth (alternative to --voice)")
     ap.add_argument("--index", default=None, help="explicit .index")
-    ap.add_argument("--mode", default="standard", choices=["lite", "standard", "pro"])
+    ap.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"],
+                    help="auto = 无 GPU 用 lite，有 GPU 用 standard")
     ap.add_argument("--pitch", type=int, default=0,
                     help="semitones; non-octave values shift the accompaniment by the same amount")
     ap.add_argument("--protect", type=float, default=0.5)
@@ -66,6 +67,8 @@ def main() -> int:
 
     if not args.voice and not args.model:
         raise SystemExit("need --voice or --model")
+
+    args.mode = resolve_mode(args.mode)
     if args.mode == "lite" and not args.stems_dir and args.pitch % 12 != 0:
         print("提示: lite 模式片段较短，非八度 pitch 会移伴奏，属预期行为")
 

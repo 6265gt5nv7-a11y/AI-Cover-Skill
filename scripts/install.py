@@ -1,31 +1,36 @@
 #!/usr/bin/env python3
-"""Guided installer for AI-Cover-Skill v2.
+"""Guided installer for AI-Cover-Skill v2.1.
 
 Subcommands:
   doctor                  run environment checks (delegates to doctor.py)
   deps       install dependency groups into an isolated venv (default: .venv/)
   models     download only the models the selected mode needs (SHA-256 gated)
-  wheels     snapshot wheels for offline transfer (incl. torch for a platform)
+  wheels     snapshot wheels for offline transfer (incl. pinned torch)
   offline-install   install from a wheel snapshot without network
   check-network       probe domestic mirrors and model hosts
   guide      print the manual model import guide
 
 Modes (see docs/MODES.md for sizes and measured times):
-  lite       CPU; short clips; demucs separation; no big MSST downloads
+  auto       lite without GPU, standard with GPU (default everywhere)
+  lite       CPU; short clips; demucs separation
   standard   GPU recommended; kim + karaoke separation; full songs
-  pro        standard + optional denoise and trial workflow extras
+  pro        standard + optional denoise
+
+Version policy: dependencies install from locks/ (versions verified on a working
+machine). torch combos are pinned separately for Windows CPU and NVIDIA CUDA.
+TLS verification is ON; --insecure exists only for private mirrors.
 
 Examples:
-  python install.py deps --mode lite
-  python install.py deps --mode standard
-  python install.py models --mode standard --voice feiyu --prefer-mirror
+  python install.py deps --mode auto            # auto picks lite/standard by GPU
+  python install.py models --mode lite --voice feiyu --prefer-mirror
   python install.py check-network
-  python install.py wheels --group all --torch cu128 --platform win_amd64 --python-version 311 --out wheels
-  python install.py offline-install --wheels wheels
+  python install.py wheels --mode lite --platform win_amd64 --python-version 311 --out wheels
+  python install.py offline-install --wheels wheels --mode lite
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -36,18 +41,16 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import PKG_ROOT, models_dir, manifest  # noqa: E402
+from _paths import (  # noqa: E402
+    PKG_ROOT, models_dir, manifest, venv_python_path, resolve_mode,
+)
 
 FETCH = Path(__file__).resolve().parent / "fetch.py"
 VENV_DIR = PKG_ROOT / ".venv"
 
-TORCH = {
-    "cu128": {
-        "version": "2.11.0+cu128",
-        "index": "https://download.pytorch.org/whl/cu128",
-        "mirror": "https://mirrors.aliyun.com/pytorch-wheels/cu128",  # 国内实测可用
-    }
-}
+# ---- 经验证的镜像与版本组合（locks/torch-lock-*.txt 为唯一权威）------------
+TORCH_LOCK_CU128 = PKG_ROOT / "locks" / "torch-lock-cu128.txt"
+TORCH_LOCK_CPU = PKG_ROOT / "locks" / "torch-lock-cpu.txt"
 
 PIP_MIRRORS = {
     "aliyun": "https://mirrors.aliyun.com/pypi/simple/",
@@ -55,27 +58,28 @@ PIP_MIRRORS = {
     "official": "https://pypi.org/simple/",
 }
 
+CU128_INDEX = "https://mirrors.aliyun.com/pytorch-wheels/cu128"   # 国内实测可用
+CU128_INDEX_FALLBACK = "https://download.pytorch.org/whl/cu128"
+CPU_INDEX = "https://download.pytorch.org/whl/cpu"                # 备选（+cpu 后缀轮子）
+
 MODES = {
     "lite": {
-        "label": "Lite：CPU / 短片段(≤90s) / 不下载分离大模型",
+        "label": "Lite：CPU / 短片段(≤90s)",
         "torch": "cpu",
         "groups": ["core", "rvc", "lite"],
-        "models": ["applio-contentvec", "applio-rmvpe"],
-        "download": "contentvec 361MB + rmvpe 173MB + 所选音色 ~100MB ≈ 0.65GB（分离权重 demucs ~80MB 由程序自动获取）",
+        "models": ["applio-contentvec", "applio-rmvpe", "demucs-htdemucs"],
     },
     "standard": {
-        "label": "Standard：推荐 GPU / 整曲 / kim+karaoke 两级分离",
+        "label": "Standard：推荐 GPU / 整曲",
         "torch": "cu128",
         "groups": ["core", "separation", "rvc"],
         "models": ["msst-vocals", "msst-karaoke", "applio-contentvec", "applio-rmvpe"],
-        "download": "kim 871MB + karaoke 195MB + contentvec 361MB + rmvpe 173MB + 所选音色 ≈ 1.7GB",
     },
     "pro": {
-        "label": "Pro：Standard + 降噪/共振峰微调 + 多音色试听工作流",
+        "label": "Pro：Standard + 降噪微调",
         "torch": "cu128",
         "groups": ["core", "separation", "rvc", "optional"],
         "models": ["msst-vocals", "msst-karaoke", "applio-contentvec", "applio-rmvpe"],
-        "download": "同 Standard ≈ 1.7GB",
     },
 }
 
@@ -92,24 +96,28 @@ def run(cmd: list) -> None:
 
 
 def venv_python(create: bool = True) -> str:
-    if os.name == "nt":
-        py = str(VENV_DIR / "Scripts" / "python.exe")
-    else:
-        py = str(VENV_DIR / "bin" / "python")
-    if not os.path.exists(py):
-        if not create:
-            raise SystemExit("venv not found: %s (run: python install.py deps --mode ...)" % VENV_DIR)
-        uv = shutil.which("uv")
-        if uv:
+    py = venv_python_path()
+    if py:
+        return py
+    if not create:
+        raise SystemExit("venv not found: %s (run: python install.py deps --mode ...)" % VENV_DIR)
+    uv = shutil.which("uv")
+    if uv:
+        r = subprocess.run([uv, "venv", "--seed", "--python", "3.11", str(VENV_DIR)])
+        if r.returncode != 0:
+            # 本机没有 3.11 时先让 uv 装一个，再创建 venv
+            subprocess.run([uv, "python", "install", "3.11"], check=False)
             subprocess.run([uv, "venv", "--seed", "--python", "3.11", str(VENV_DIR)], check=True)
-        else:
-            subprocess.run([sys.executable, "-m", "venv", str(VENV_DIR)], check=True)
-        print("venv created at %s" % VENV_DIR)
+    else:
+        subprocess.run([sys.executable, "-m", "venv", str(VENV_DIR)], check=True)
+    py = venv_python_path()
+    if not py:
+        raise SystemExit("venv 创建失败: %s" % VENV_DIR)
+    print("venv created at %s" % VENV_DIR)
     return py
 
 
 def pip_of(args) -> list:
-    """pip base command using the venv interpreter; TLS verification kept ON."""
     py = venv_python()
     pip = [py, "-m", "pip", "install"]
     idx = args.pip_mirror or PIP_MIRRORS["aliyun"]
@@ -117,6 +125,20 @@ def pip_of(args) -> list:
     if getattr(args, "insecure", False):
         pip += ["--trusted-host", idx.split("//")[1].split("/")[0]]
     return pip
+
+
+def parse_torch_lock(path: Path) -> list:
+    """torch/torchaudio pins from a lock file: returns ['torch==x', 'torchaudio==y']."""
+    pins = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("#") or not line:
+            continue
+        if line.startswith("torch==") or line.startswith("torchaudio=="):
+            pins.append(line)
+    if len(pins) != 2:
+        raise SystemExit("torch lock 格式不正确: %s" % path)
+    return pins
 
 
 def cmd_doctor(args) -> int:
@@ -129,35 +151,35 @@ def _groups_of(mode: str) -> list:
     return MODES[mode]["groups"]
 
 
-def _torch_of(mode: str) -> str:
-    return MODES[mode]["torch"]
-
-
 def install_torch(pip: list, kind: str, args) -> None:
-    if kind == "cpu":
-        run(pip + ["torch", "torchaudio"])
+    if kind == "cu128":
+        pins = parse_torch_lock(TORCH_LOCK_CU128)
+        idx = args.torch_mirror or CU128_INDEX
+        run(pip + ["--index-url", idx] + pins)
         return
-    spec = TORCH["cu128"]
-    idx = args.torch_mirror or spec["mirror"]  # 国内默认走阿里镜像
-    run(pip + ["--index-url", idx,
-               "torch==" + spec["version"],
-               "torchaudio==" + spec["version"]])
+    # CPU：固定版本来自锁文件；默认走 PyPI（阿里镜像，已验证），备选官方 cpu 索引
+    pins = parse_torch_lock(TORCH_LOCK_CPU)
+    if args.torch_index == "cpu-index":
+        run(pip + ["--index-url", CPU_INDEX] + pins)
+    else:
+        run(pip + pins)
 
 
 def cmd_deps(args) -> int:
-    mode = args.mode
+    mode = resolve_mode(args.mode)
     groups = _groups_of(mode)
-    torch_kind = args.torch or _torch_of(mode)
+    torch_kind = args.torch or MODES[mode]["torch"]
     pip = pip_of(args)
     print("模式: %s（%s）torch=%s" % (mode, MODES[mode]["label"], torch_kind))
-    if args.use_locks:
-        print("使用锁文件 locks/ 安装（可复现版本）")
+    if not args.no_locks:
+        print("使用 locks/ 锁定版本（实测组合，见 VERIFICATION.md）")
     install_torch(pip, torch_kind, args)
     for g in groups:
-        if args.use_locks and (PKG_ROOT / "locks" / ("requirements-lock-%s.txt" % g)).is_file():
-            req = PKG_ROOT / "locks" / ("requirements-lock-%s.txt" % g)
-        else:
+        if args.no_locks:
             req = PKG_ROOT / ("requirements-%s.txt" % g)
+        else:
+            lock = PKG_ROOT / "locks" / ("requirements-lock-%s.txt" % g)
+            req = lock if lock.is_file() else PKG_ROOT / ("requirements-%s.txt" % g)
         run(pip + ["-r", str(req)])
     py = venv_python(create=False)
     print("依赖安装完成。复查：%s -B scripts/doctor.py" % py)
@@ -165,7 +187,6 @@ def cmd_deps(args) -> int:
 
 
 def sha256_file(path: Path) -> str:
-    import hashlib
     digest = hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda: f.read(8 << 20), b""):
@@ -174,7 +195,6 @@ def sha256_file(path: Path) -> str:
 
 
 def model_ok(dst: Path, f: dict) -> bool:
-    """Only treat a file as good when BOTH size and SHA-256 match."""
     if not dst.is_file() or dst.stat().st_size != f["size_bytes"]:
         return False
     if f.get("sha256"):
@@ -185,7 +205,6 @@ def model_ok(dst: Path, f: dict) -> bool:
 def ordered_urls(f: dict, args) -> list:
     urls = [s["url"] for s in f.get("sources", [])]
     if args.prefer_mirror:
-        # 调整顺序：镜像在前、原始地址在后，而不是替换原始地址
         mirror = args.mirror or "https://hf-mirror.com"
         mirrored = [u.replace("https://huggingface.co/", mirror.rstrip("/") + "/") for u in urls]
         urls = mirrored + urls
@@ -201,7 +220,7 @@ def select_models(args) -> list:
     if args.ids and args.ids != "auto":
         ids = [x.strip() for x in args.ids.split(",")]
     else:
-        mode = args.mode or "standard"
+        mode = resolve_mode(args.mode)
         ids = list(MODES[mode]["models"])
         if args.voice:
             v = ("voice-" + args.voice) if not args.voice.startswith("voice-") else args.voice
@@ -254,33 +273,32 @@ def cmd_models(args) -> int:
 
 
 def cmd_wheels(args) -> int:
-    groups = _groups_of(args.mode) if args.mode else (["core", "separation", "rvc"] if args.group == "all" else [args.group])
+    mode = resolve_mode(args.mode) if args.mode else None
+    groups = _groups_of(mode) if mode else (["core", "separation", "rvc"] if args.group == "all" else [args.group])
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if args.torch == "cu128":
-        spec = TORCH["cu128"]
-        cmd = [sys.executable, "-m", "pip", "download", "-d", str(out),
-               "--index-url", args.torch_mirror or spec["mirror"],
-               "torch==" + spec["version"], "torchaudio==" + spec["version"]]
-        if args.platform:
-            cmd += ["--platform", args.platform, "--python-version", args.python_version,
-                    "--implementation", "cp", "--only-binary", ":all:"]
-        run(cmd)
+        run([sys.executable, "-m", "pip", "download", "-d", str(out),
+             "--index-url", args.torch_mirror or CU128_INDEX]
+            + parse_torch_lock(TORCH_LOCK_CU128)
+            + (["--platform", args.platform, "--python-version", args.python_version,
+                "--implementation", "cp", "--only-binary", ":all:"] if args.platform else []))
     elif args.torch == "cpu":
-        cmd = [sys.executable, "-m", "pip", "download", "-d", str(out)]
-        if args.platform:
-            cmd += ["--platform", args.platform, "--python-version", args.python_version,
-                    "--implementation", "cp", "--only-binary", ":all:"]
-        cmd += ["torch", "torchaudio"]
-        run(cmd)
+        run([sys.executable, "-m", "pip", "download", "-d", str(out),
+             "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
+            + parse_torch_lock(TORCH_LOCK_CPU)
+            + (["--platform", args.platform, "--python-version", args.python_version,
+                "--implementation", "cp", "--only-binary", ":all:"] if args.platform else []))
     for g in groups:
-        cmd = [sys.executable, "-m", "pip", "download", "-d", str(out)]
+        cmd = [sys.executable, "-m", "pip", "download", "-d", str(out),
+               "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
         if args.platform:
             cmd += ["--platform", args.platform, "--python-version", args.python_version,
                     "--implementation", "cp", "--only-binary", ":all:"]
         cmd += ["-r", str(PKG_ROOT / ("requirements-%s.txt" % g))]
         run(cmd)
-    print("wheel 快照: %s\n离线安装: python install.py offline-install --wheels %s" % (out, out))
+    print("wheel 快照: %s\n离线安装: python install.py offline-install --wheels %s --mode %s" % (
+        out, out, mode or args.group))
     return 0
 
 
@@ -288,11 +306,12 @@ def cmd_offline_install(args) -> int:
     wdir = Path(args.wheels)
     if not wdir.is_dir():
         raise SystemExit("wheels dir not found: %s" % wdir)
+    mode = resolve_mode(args.mode)
     py = venv_python()
-    groups = _groups_of(args.mode)
-    run([py, "-m", "pip", "install", "--no-index", "--find-links", str(wdir),
-         "torch", "torchaudio"])
-    for g in groups:
+    pins = (parse_torch_lock(TORCH_LOCK_CU128) if MODES[mode]["torch"] == "cu128"
+            else parse_torch_lock(TORCH_LOCK_CPU))
+    run([py, "-m", "pip", "install", "--no-index", "--find-links", str(wdir)] + pins)
+    for g in _groups_of(mode):
         run([py, "-m", "pip", "install", "--no-index", "--find-links", str(wdir),
              "-r", str(PKG_ROOT / ("requirements-%s.txt" % g))])
     print("离线安装完成（venv: %s）" % py)
@@ -301,7 +320,7 @@ def cmd_offline_install(args) -> int:
 
 def probe(url: str, timeout: float = 8.0) -> tuple[int, float]:
     import time
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "ai-cover-skill/2"})
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "ai-cover-skill/2.1"})
     t0 = time.time()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -316,11 +335,12 @@ def cmd_check_network(args) -> int:
     targets = {
         "pip-aliyun": PIP_MIRRORS["aliyun"],
         "pip-tsinghua": PIP_MIRRORS["tsinghua"],
-        "torch-aliyun": TORCH["cu128"]["mirror"],
-        "torch-official": TORCH["cu128"]["index"],
+        "torch-cu128-aliyun": CU128_INDEX,
+        "torch-cpu-official": CPU_INDEX,
         "hf-mirror": "https://hf-mirror.com/",
         "huggingface": "https://huggingface.co/",
         "modelscope": "https://modelscope.cn/",
+        "demucs-official": "https://dl.fbaipublicfiles.com/",
     }
     rows = {}
     print("== 网络连通性检测（不把镜像可用性视为理所当然）==")
@@ -328,13 +348,10 @@ def cmd_check_network(args) -> int:
         code, secs = probe(url)
         rows[name] = {"url": url, "http_code": code, "seconds": secs,
                       "reachable": code in (200, 301, 302, 403, 404)}
-        print("  %-15s %s -> HTTP %s (%.2fs) %s" % (
+        print("  %-16s %s -> HTTP %s (%.2fs) %s" % (
             name, url, code or "ERR", secs, "OK" if rows[name]["reachable"] else "UNREACHABLE"))
     if args.json:
         Path(args.json).write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
-    reachable_any_pip = any(rows[n]["reachable"] for n in ("pip-aliyun", "pip-tsinghua"))
-    print("结论: pip 可用=%s | 模型镜像可用=%s" % (
-        reachable_any_pip, rows["hf-mirror"]["reachable"] or rows["modelscope"]["reachable"]))
     return 0
 
 
@@ -367,39 +384,40 @@ def main() -> int:
     p.set_defaults(fn=cmd_doctor)
 
     p = sub.add_parser("deps")
-    p.add_argument("--mode", default="standard", choices=list(MODES))
-    p.add_argument("--torch", default=None, choices=["cu128", "cpu"], help="覆盖模式默认的 torch 后端")
+    p.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"])
+    p.add_argument("--torch", default=None, choices=["cu128", "cpu"], help="覆盖模式默认后端")
     p.add_argument("--pip-mirror", default=PIP_MIRRORS["aliyun"])
-    p.add_argument("--torch-mirror", default=TORCH["cu128"]["mirror"],
-                   help="cu128 wheel 镜像，默认阿里云")
-    p.add_argument("--use-locks", action="store_true", help="优先使用 locks/ 下的锁定版本")
-    p.add_argument("--insecure", action="store_true",
-                   help="跳过镜像 TLS 校验（仅内网自建源且确有必要时使用）")
+    p.add_argument("--torch-mirror", default=CU128_INDEX)
+    p.add_argument("--torch-index", default=None, choices=[None, "cpu-index"],
+                   help="cpu-index = 官方 download.pytorch.org/whl/cpu（默认走 PyPI/阿里镜像）")
+    p.add_argument("--no-locks", action="store_true", help="不使用锁定版本（不推荐）")
+    p.add_argument("--insecure", action="store_true")
     p.set_defaults(fn=cmd_deps)
 
     p = sub.add_parser("models")
-    p.add_argument("--mode", default="standard", choices=list(MODES))
+    p.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"])
     p.add_argument("--ids", default=None, help="逗号分隔；缺省按 --mode 只下必要模型")
-    p.add_argument("--voice", default=None, help="追加下载某个音色，如 feiyu / mutsumi")
-    p.add_argument("--prefer-mirror", action="store_true", help="hf-mirror 镜像优先，官方源兜底")
+    p.add_argument("--voice", default=None)
+    p.add_argument("--prefer-mirror", action="store_true")
     p.add_argument("--mirror", default="https://hf-mirror.com")
     p.add_argument("--force", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_models)
 
     p = sub.add_parser("wheels")
-    p.add_argument("--mode", default=None, choices=list(MODES))
+    p.add_argument("--mode", default=None, choices=["auto", "lite", "standard", "pro"])
     p.add_argument("--group", default="all", choices=["core", "separation", "rvc", "lite", "optional", "all"])
     p.add_argument("--torch", default="none", choices=["cu128", "cpu", "none"])
-    p.add_argument("--torch-mirror", default=TORCH["cu128"]["mirror"])
-    p.add_argument("--platform", default=None, help="如 win_amd64 / manylinux2014_x86_64")
+    p.add_argument("--torch-mirror", default=CU128_INDEX)
+    p.add_argument("--pip-mirror", default=PIP_MIRRORS["aliyun"])
+    p.add_argument("--platform", default=None)
     p.add_argument("--python-version", default="311")
     p.add_argument("--out", default=str(PKG_ROOT / "wheels"))
     p.set_defaults(fn=cmd_wheels)
 
     p = sub.add_parser("offline-install")
     p.add_argument("--wheels", required=True)
-    p.add_argument("--mode", default="standard", choices=list(MODES))
+    p.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"])
     p.set_defaults(fn=cmd_offline_install)
 
     p = sub.add_parser("check-network")

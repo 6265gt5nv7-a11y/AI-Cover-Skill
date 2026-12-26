@@ -173,7 +173,7 @@ def main() -> int:
     ap.add_argument("--style", default=None)
     ap.add_argument("--lang", default=None)
     ap.add_argument("--source", help="歌曲人声文件（分析音域分布）")
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--json", default=None, help="把报告写入该路径（JSON）")
     args = ap.parse_args()
 
     req: dict = {}
@@ -225,6 +225,7 @@ def main() -> int:
         result["candidates"].append(cand)
 
     if args.json:
+        Path(args.json).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 

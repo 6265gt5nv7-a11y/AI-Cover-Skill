@@ -9,14 +9,14 @@ from __future__ import annotations
 import argparse
 import os
 
-import numpy as np
-import soundfile as sf
-import soxr
-
 SR = 44100
 
 
 def load_stereo(path: str) -> np.ndarray:
+    import numpy as np
+    import soundfile as sf
+    import soxr
+
     y, sr = sf.read(path, always_2d=True, dtype="float32")
     if y.shape[1] == 1:
         y = np.repeat(y, 2, axis=1)
@@ -32,6 +32,9 @@ def main() -> int:
     ap.add_argument("--harm", required=True, help="path or the word 'silence'")
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
+    import numpy as np
+    import soundfile as sf
+    import soxr
 
     os.makedirs(args.out_dir, exist_ok=True)
 
@@ -63,3 +66,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

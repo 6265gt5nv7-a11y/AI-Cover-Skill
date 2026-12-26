@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import argparse
 
-import numpy as np
-import soundfile as sf
 
 SR = 44100
 
@@ -22,10 +20,13 @@ def hz(midi: int) -> float:
 
 
 def main() -> int:
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="test_song.wav")
     ap.add_argument("--seconds", type=float, default=30.0)
     args = ap.parse_args()
+    import numpy as np
+    import soundfile as sf
 
     n = int(SR * args.seconds)
     t = np.arange(n) / SR
@@ -37,6 +38,8 @@ def main() -> int:
     bar = 4.0
     for i in range(int(args.seconds // bar) + 1):
         s = int(i * bar * SR)
+        if s >= n:
+            break
         e = min(int((i + 1) * bar * SR), n)
         seg_t = t[s:e] - t[s]
         env = np.minimum(1.0, seg_t * 6) * np.minimum(1.0, (bar - seg_t) * 4)
@@ -48,6 +51,8 @@ def main() -> int:
     kick = np.zeros(n)
     for k in range(int(args.seconds * 2)):
         s = int(k * 0.5 * SR)
+        if s >= n:
+            break
         e = min(n, s + int(0.45 * SR))
         seg_t = t[s:e] - t[s]
         bass[s:e] += 0.16 * np.exp(-seg_t * 3) * np.sin(2 * np.pi * hz(36 + (k % 4 == 2) * 5) * seg_t)
@@ -80,3 +85,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

@@ -87,6 +87,15 @@ def main() -> int:
     print("corrupt cleanup:", "PASS" if cleaned else "FAIL")
     rc |= 0 if cleaned else 1
 
+    print("\n== 4) 全部源不可达 → 失败并提示 ==")
+    dst4 = WORK / "all_dead.bin"
+    dst4.unlink(missing_ok=True)
+    r = run([sys.executable, "-B", str(FETCH), "--out", str(dst4),
+             "--url", "https://nonexistent1.invalid/x", "--url", "https://nonexistent2.invalid/y"])
+    ok = r != 0 and not dst4.exists()
+    print("all-dead failure:", "PASS" if ok else "FAIL")
+    rc |= 0 if ok else 1
+
     print("\nfetch tests:", "ALL PASS" if rc == 0 else "FAILED")
     return rc
 

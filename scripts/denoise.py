@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Optional spectral noise reduction for a vocal stem before conversion.
 
 Requires the optional package `noisereduce`. Processed in 30 s blocks with 1 s
@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import argparse
 
-import numpy as np
-import soundfile as sf
 
 SR = 44100
 
@@ -23,6 +21,8 @@ def main() -> int:
     ap.add_argument("--out", dest="dst", required=True)
     ap.add_argument("--strength", type=float, default=0.5)
     args = ap.parse_args()
+    import numpy as np
+    import soundfile as sf
 
     try:
         import noisereduce as nr
@@ -53,3 +53,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

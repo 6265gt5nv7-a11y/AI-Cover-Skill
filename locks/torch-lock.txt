@@ -1,5 +1,0 @@
-﻿# torch 由 install.py 单独安装，不随各组 pip 解析。
-# GPU（CUDA 12.8 轮子，含 RTX 50 系 sm_120）：
-#   torch==2.11.0+cu128  torchaudio==2.11.0+cu128
-#   索引：https://download.pytorch.org/whl/cu128（国内镜像 https://mirrors.aliyun.com/pytorch-wheels/cu128）
-# CPU：torch / torchaudio 走 PyPI 最新即可（Lite 模式默认）。

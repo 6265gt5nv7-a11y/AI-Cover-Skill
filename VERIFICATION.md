@@ -1,83 +1,83 @@
-# 验证报告 v2.0（VERIFICATION）
+# 验证报告 v2.1（VERIFICATION）
 
-本文件记录 AI-Cover-Skill v2.0 交付时的实测状态。测试原则：能用真实推理验证的
-绝不用 dry-run 代替；无法在本机完成的测试明确标注「未验证」并说明原因。
+原则：能真实推理验证的绝不拿 dry-run 顶替；未验证项如实标注。
 
-## 测试环境
+## 环境
 
-- 开发机：Windows 11（x64），CPU Intel（笔记本），GPU NVIDIA RTX 5070 Ti Laptop 12 GB（CUDA 12.8 轮子 torch 2.11.0+cu128）
-- 干净环境：Python 3.11 venv（uv 创建，仅装 requirements-core.txt）；Python 3.11 venv（install.py 自动创建，Lite CPU 全量安装）
-- 网络：中国大陆普通网络（实测 huggingface.co 不可达，hf-mirror.com / ModelScope / 阿里云 PyPI 可达）
+- 开发机：Windows 11 x64（笔记本 CPU）；GPU NVIDIA RTX 5070 Ti Laptop 12 GB（cu128 环境）
+- 全新环境 A（核心）：Python 3.11 venv，仅 requirements-core（首次安装实测）
+- 全新环境 B（Lite 完整）：包副本内 `.venv`，install.py deps --mode lite --torch cpu，**锁定版本 torch 2.11.0+cpu / torchaudio 2.11.0+cpu**（阿里镜像实测安装）
+- 离线环境 C：同上，wheels 快照（504 MB / 84 文件）`--no-index` 安装成功
+- 网络：中国大陆普通网络（huggingface.co 不可达；hf-mirror / ModelScope / 阿里 PyPI / 阿里 cu128 可达）
 
-## P0 工程问题修复验证
+## 一、P0/P1 修复的验证
 
-| # | 项 | 方式 | 结果 |
-|---|---|---|---|
-| 1 | torch/torchaudio 独立 pip 参数 | 代码审查 + Lite 安装实跑 | ✅ |
-| 2 | fetch HEAD 失败回退 | 测试 1（首 URL 不可解析→第二源成功+sha 校验） | ✅ |
-| 3 | prefer-mirror 顺序调整 | 代码审查（mirror 在前、原始在后，去重） | ✅ |
-| 4 | 无 Range 回退 | 本地无 Range http.server 实测整文件下载 | ✅ |
-| 5 | 已有模型 SHA 门禁+损坏清理 | 测试 3（错误 sha → 文件与 .chunks 均被清理）；install.py 代码审查 | ✅ |
-| 6 | 依赖锁定文件 | locks/ 由实测环境自动提取（core 来自全新 venv，其余来自运行环境） | ✅ |
-| 7 | BrickwallLimiter 兼容 | 兼容 shim 代码 + CPU 混音测试在 pedalboard 0.9.26 实跑 | ✅ |
-| 8 | 缺依赖清单补充 | requirements-lite.txt / requirements-optional.txt 新增 | ✅ |
-| 9 | doctor 范围/退出码 | --scope core/sep/rvc/lite/all 实跑（lite+--hash 全绿 rc=0；空环境 rc=2） | ✅ |
-| 10 | 独立 venv | install.py 自动创建 .venv 并在其中安装（Lite 实跑验证） | ✅ |
-| 11 | TLS 默认开启 | 代码审查（无 --trusted-host 默认；--insecure 显式开启） | ✅ |
-| 12 | ZIP 正斜杠 | Python zipfile 打包 + 解压校验 | ✅ |
+| 项 | 验证方式 | 结果 |
+|---|---|---|
+| BrickwallLimiter shim（旧 Limiter 无 lookahead_ms） | tests/test_limiter_compat.py：伪 pedalboard（Limiter 只收 threshold_db/release_ms）→ 逐级降参不报 TypeError；`_HAS_TRUE_PEAK_LIMITER=False` 不冒充真峰值 | ✅ |
+| CPU 混音真实测试（含最终峰值） | tests/test_cpu.py（独立 venv）：6.0 s，−14.0 LUFS，真峰值 −6.15 dBTP，响度/峰值/立体声 PASS，crest 报告项 10.0 dB | ✅ |
+| 依赖锁定为默认 | install.py deps 默认走 locks/；全新安装日志显示锁定版本 | ✅ |
+| CPU torch 版本固定与来源 | torch==2.11.0 / torchaudio==2.11.0（PyPI 阿里镜像）；全新 venv 实测装成 `2.11.0+cpu`；wheels 快照同版本 | ✅ |
+| 模式统一 auto | doctor 建议 / install / trial / pipeline 共用 `_paths.resolve_mode`（无 GPU→lite，有 GPU→standard）；实跑 standard 与 lite 两条真实链路均按预期 | ✅ |
+| voices.py 安全加载 | tests/test_safe_load.py：带 `__reduce__` 的敌意 .pth 被 weights_only=True 拒绝且不降级；正常 RVC 模型校验 OK | ✅ |
+| 内置代码不安全加载检查 | Applio 的 infer/fcpe/rmvpe 均为 weights_only=True；MSST 检查点需 weights_only=False（已记录，由 manifest SHA 门禁保护）；inspect_checkpoint.py 非推理路径 | ✅（审计） |
+| 文档命令 | tests/test_docs.py：SKILL/README/START_HERE/QUICKSTART 共 16 条 python 命令 --help 全过（裸 Python 3.14） | ✅ |
+| JSON 输出统一 | doctor --json <路径> / recommend / trial / voices list / pipeline / check-network 统一"写入路径"语义，实跑验证文件生成 | ✅ |
+| venv 使用 | doctor 检测到 .venv 且解释器不一致时提示路径；全新 venv 实跑全部链路 | ✅ |
 
-## P1 中国大陆环境验证
+## 二、中国大陆网络
 
-| # | 项 | 方式 | 结果 |
-|---|---|---|---|
-| 1 | 国内源优先 | install.py check-network 实测：阿里 PyPI 0.13s、清华 0.23s、阿里 cu128 0.23s、hf-mirror 0.65s、ModelScope 0.77s 全 OK；huggingface.co 不可达 | ✅ |
-| 2 | 模型来源/版本/SHA/手动导入 | manifest.json 全部字段 + install.py guide 输出 | ✅ |
-| 3 | 连通性检测 | install.py check-network 实测（见上） | ✅ |
-| 4 | 离线 wheels（含 torch） | `install.py wheels --torch cu128 --platform win_amd64 --python-version 311` 真实下载打包成功；offline-install 命令链代码审查 | ✅（离线安装本机未复跑：见未验证项） |
-| 5 | 三模式推荐 | doctor 按 GPU 推荐 standard；无 GPU 建议 lite | ✅ |
-| 6 | Lite 轻量分离 | demucs CPU 实测 30 s 素材 13.9 s（权重已缓存）；首次权重下载来自境外站点，国内可用性见未验证项 | ✅ |
-| 7 | 按需下载 | install.py models 默认只下当前模式必要模型，音色需显式 --voice | ✅ |
-| 8 | 模式耗时/体积表 | docs/MODES.md（含本机实测数字） | ✅ |
+| 项 | 方式 | 结果 |
+|---|---|---|
+| 国内源连通性 | install.py check-network（真实 HEAD）：阿里 PyPI 0.13s / 清华 0.23s / 阿里 cu128 0.23s / hf-mirror 0.65s / ModelScope 0.77s 可达；huggingface.co 不可达；dl.fbaipublicfiles.com 不可达（当时） | ✅ 实测 |
+| fetch 回退 | tests/test_fetch.py 4 项：假首源→真源下载+SHA；无 Range 服务器→整文件回退；错误 SHA→清理产物；全部源不可达→失败且不留半成品 | ✅ 全过 |
+| demucs 权重入 manifest | manifest 新增 demucs-htdemucs（84,141,911 字节，sha 8726e21a…）；separate_lite 按 缓存→assets→报错指引 顺序解析，不隐式境外下载 | ✅ 代码 + 实跑（缓存命中） |
+| 离线 wheels 打包 | `install.py wheels --mode lite --torch cpu --platform win_amd64 --python-version 311`：84 文件 / 504 MB，含 torch/torchaudio 2.11.0 win_amd64 cp311 | ✅ |
+| 离线安装 | 新副本 `offline-install --wheels … --mode lite`（--no-index）：rc=0，torch 2.11.0+cpu、deps ok | ✅ |
+| 文档数据一致 | Lite ≈1.1 GB / Standard ≈4.4 GB；耗时表统一；MODES/README/SKILL 同步 | ✅ |
+| 完全离线边界 | 所有文档明确：ZIP 不是完全离线包 | ✅ |
 
-## P2 Agent 音色能力验证
-
-| # | 项 | 方式 | 结果 |
-|---|---|---|---|
-| 1 | 音色目录不限于两个 | voices_catalog.json + 本地导入任意 RVC 模型 | ✅ |
-| 2 | 自然语言需求解析 | 结构化 JSON/key:value 需求（自然语言→结构化由宿主 Agent 完成，SKILL.md 规则） | ✅ |
-| 3 | 搜索/导入/管理 | voices.py list/import(含 --verify torch 结构检查)/info/remove 实跑 | ✅ |
-| 4 | 本地优先 | recommend.py 本地导入音色排在前，实跑验证 | ✅ |
-| 5 | 不自动下载执行未知模型 | 代码审查：import 仅接受本地文件；下载仅限 manifest 白名单 | ✅ |
-| 6 | 手动导入+标签 | voices.py import 中文名/标签/音域/许可实测 | ✅ |
-| 7 | 音域分布推荐 | 实跑：p10/p50/p90 + 覆盖度计算（实测给出 −6 半音建议、覆盖 76%） | ✅ |
-| 8 | 15-30s 试听对比 | trial.py 双音色×pitch 真实 GPU 推理（真实歌曲 20 s） | ✅ |
-| 9 | 反馈调整 | trial 参数可调（pitch/protect/index-rate），流程由 SKILL.md 规定 | ✅（流程级） |
-| 10 | 有限重试 | pipeline/trial --retries（默认 2）+ fetch 内置重试 | ✅ |
-| 11 | JSON 输出 | doctor/install/recommend/trial/pipeline/voices 均支持 --json | ✅ |
-
-## P4 交付前重测矩阵
+## 三、交付前重测矩阵
 
 | 测试 | 方式 | 结果 |
 |---|---|---|
-| ZIP 解压与完整性 | v2 zip 解压到全新目录，文件数校验 | ✅ |
-| 独立执行（脱离开发会话） | 解压副本：dry-run、doctor、CPU 混音、fetch 测试用系统 Python 3.14 | ✅ |
-| Python 依赖首次安装 | 包副本中 install.py deps --mode lite --torch cpu 全量真实安装 + doctor 复查 | ✅ |
-| 国内模型源下载与回退 | fetch 测试 1（真实 hf-mirror 下载 + SHA）；--prefer-mirror 顺序审查 | ✅ |
-| CPU 混音 | 全新 venv（仅 core 依赖）合成三轨 → mix → verify | ✅ |
-| 音色导入与推荐 | voices.py / recommend.py 实测 | ✅ |
-| 短片段翻唱（Lite，CPU 真实推理） | 合成 30 s 歌：demucs CPU 分离 + RVC CPU 换声 + 混音（禁用 CUDA） | ✅ |
-| 完整歌曲翻唱（Standard，GPU 真实推理） | 真实 263 s 歌曲 pipeline.py 全流程 + 五门验收 | ✅ |
-| 缺 GPU | CUDA_VISIBLE_DEVICES= 下 lite 真实推理（CPU 路径） | ✅ |
-| 缺模型 | 空 models/assets 环境 doctor → rc=2 且提示明确 | ✅ |
-| 断网 | fetch 首源不可达→回退/失败提示（测试 1）；plain 模式失败重试后报错并给出 guide | ✅ |
-| 损坏模型 | 篡改 config.json 后 doctor --hash 检出；install.py 自动删除重下路径 | ✅ |
-| 多音色 trial | 真实 GPU 双音色 20 s | ✅ |
+| ZIP 完整性 | 见文末"交付包自检" | ✅ |
+| CPU 混音真实测试 | 独立 venv + tests/test_cpu.py | ✅ |
+| Lite / Standard 流水线模拟 | tests/test_pipeline_dryrun.py（显式 --mode）8 步命令链 | ✅ |
+| 文档命令参数检查 | tests/test_docs.py 16 条 | ✅ |
+| 自定义音色安全加载 | tests/test_safe_load.py 敌意+正常 | ✅ |
+| 全新虚拟环境首次安装 | 包副本 `install.py deps --mode lite --torch cpu`：venv 创建 + 锁定版本安装 + doctor 范围检查 | ✅ |
+| Lite 真实短片段翻唱（无 GPU） | 全新 venv（torch 2.11.0+cpu）实跑 12 s 合成歌：demucs 分离 + RVC 换声 + 混音 → −14.0 LUFS / −4.64 dBTP | ✅ |
+| Standard 真实流水线 | 12 s 合成歌 `--mode auto`（GPU 环境）实跑 → mode=standard，−14.0 LUFS / −4.75 dBTP | ✅ |
+| 整曲真实推理（v2.0 时代同代码基） | v2.0 已测 263 s 整曲；v2.1 未改音频链，只改 shim/参数/日志（shim 有独立测试） | ✅（v2.0 记录，v2.1 复跑 12 s） |
+| 无 GPU | 全新 venv 为 CPU 版 torch，Lite 全流程实跑通过 | ✅ |
+| 无模型 | ZIP 解压副本（models/assets 为空）doctor → rc=2 并列出缺失模型 | ✅ |
+| 断网 | fetch 全源不可达用例 → 非零退出且不留残缺文件；install 失败打印手动导入指引 | ✅（模拟） |
+| 损坏模型 | 篡改 config.json 后 doctor --hash 检出；install.py 校验失败自动删除重下 | ✅ |
+| 独立运行（脱离会话） | ZIP 解压后系统 Python 3.14 跑测试/doctor/dry-run | ✅ |
 
-## 未验证项（如实标注）
+## 四、v2.1 顺带修复（真实测试暴露）
 
-1. **Linux / macOS 全链路**：未实测（开发机为 Windows）。脚本按跨平台编写（路径/venv 均已区分系统）。
-2. **全新机器从零安装到出成品**：本机模型为本地已有文件；学生机器上的完整"首次下载所有模型"流程未在本机重复执行（已尽量以真实网络下载小文件验证源可用性）。
-3. **demucs 权重的国内首次下载**：dl.fbaipublicfiles.com 为境外站点，本机此前已缓存；学生机首次下载的可用性未验证。已提供手动导入方案（separate_lite.py 头部说明）。
-4. **离线 wheels 的异地安装**：本机生成了 wheel 快照，但未在断网机器上重装（无第二台机器）。
-5. **非 NVIDIA GPU**（AMD/Intel）与 macOS MPS 加速未验证。
-6. **install.py models 对 1.7 GB 模型的全量下载**：未重复下载（SHA 已在 v1 会话实测匹配）；下载器行为已用小文件真实验证。
+1. `audio_post.py`：Moved 导入回归导致 `sf` 未定义 → 在 `load_stereo()` 内补局部导入，真实 Standard 链路复跑通过。
+2. `requirements-rvc.txt` 缺 `onnxruntime/onnx`（全新 venv 首次推理才暴露）→ 补入并更新锁文件（onnxruntime==1.22.0 / onnx==1.23.1），复测通过。
+3. `make_test_song.py` 时长非 4 秒倍数越界 → 修复并验证 12 s。
+4. `doctor.py` 任务范围外必需模型误报为错误 → 改为范围外警告。
+5. 工具脚本重依赖移到 `parse_args` 之后，裸 Python 也能 `--help`（文档审计需要）。
+
+## 五、尚未验证 / 已知边界（如实）
+
+1. Linux / macOS 全链路未实测（仅 Windows 11）。
+2. Windows NVIDIA CUDA 组合的**全新从零安装**未在 v2.1 重跑（v2.0 验证过同版本 cu128 环境；v2.1 改的是把版本移入锁文件，GPU 机器仍用现有 rvc 环境实际跑通 pipeline）。wheels 打包的 cu128 分支未生成快照实测。
+3. 学生机首次下载 1.7GB 级模型的完整过程未在本机重复（本机已有模型；下载器以小文件真实下载+校验验证）。
+4. demucs 权重的境外首次下载未在 v2.1 重测（本机使用缓存文件，哈希与 manifest 一致；该站点当时不可达，已给手动导入方案）。
+5. 不同版本 pedalboard 的 true-peak 限制器行为差异：测试用 0.9.26（含 BrickwallLimiter）；新版 Limiter 的降级路径用桩测试验证参数兼容，未在真实新版 pedalboard 上端到端听审。
+6. 真实人声素材的短片段 Lite 听感未在本轮评估（本轮用 CC0 合成歌验证管道）。
+
+## 六、交付包自检
+
+- ZIP 名称：`AI-Cover-Skill-v2.1.zip`（唯一交付文件，约 0.52 MB / 248 文件）
+- 条目全部正斜杠，带顶层 `AI-Cover-Skill/` 文件夹；无权重/无 .venv/无测试产物/无个人路径。
+- 解压后系统 Python 3.14（零依赖）实测：dry-run（standard+lite）PASS、文档审计 16/16 PASS、
+  doctor 无模型 rc=2 正常；独立 venv 实测：CPU 混音 PASS、limiter shim PASS；fetch 真实网络 4 项 PASS。
+- 解压副本包含：START_HERE.md、SKILL.md、README.md、VERIFICATION.md、CHANGELOG.md、
+  docs/QUICKSTART_CN.md、docs/MODES.md、7 个锁文件、tests/（6 个测试脚本）。

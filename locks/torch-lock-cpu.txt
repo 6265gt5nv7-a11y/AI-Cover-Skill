@@ -1,0 +1,5 @@
+# Windows CPU 组合（实测验证：完整 Lite 推理通过）
+# 安装来源：PyPI（国内走阿里镜像 https://mirrors.aliyun.com/pypi/simple/）
+# 备选索引：https://download.pytorch.org/whl/cpu （+cpu 后缀轮子，版本一致）
+torch==2.11.0
+torchaudio==2.11.0

@@ -1,0 +1,5 @@
+# Windows NVIDIA CUDA 12.8 组合（实测验证：RTX 5070 Ti 全流程通过）
+# 安装来源：https://mirrors.aliyun.com/pytorch-wheels/cu128（国内镜像，实测可达）
+# 备选索引：https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128
+torchaudio==2.11.0+cu128

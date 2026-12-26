@@ -72,6 +72,8 @@ def scan() -> list:
 def cmd_list(args) -> int:
     voices = scan()
     if args.json:
+        Path(args.json).write_text(json.dumps({"voices": voices}, ensure_ascii=False, indent=2),
+                                   encoding="utf-8")
         print(json.dumps({"voices": voices}, ensure_ascii=False, indent=2))
         return 0
     print("== 本地音色库 (%d) ==" % len(voices))
@@ -124,9 +126,10 @@ def cmd_import(args) -> int:
                                      encoding="utf-8")
 
     if args.verify:
+        # 安全加载：weights_only=True；失败绝不回退到可执行任意代码的旧加载方式。
         try:
             import torch
-            ckpt = torch.load(str(vdir / pth.name), map_location="cpu", weights_only=False)
+            ckpt = torch.load(str(vdir / pth.name), map_location="cpu", weights_only=True)
             known = ("weight", "model", "params", "state_dict", "config", "sr", "f0", "version")
             if isinstance(ckpt, dict) and any(k in ckpt for k in known):
                 print("模型结构检查: OK（识别到 RVC 字段 %s）" %
@@ -134,7 +137,8 @@ def cmd_import(args) -> int:
             else:
                 print("模型结构检查: 未识别常见 RVC 字段（导入仍保留，运行时如失败请更换模型）")
         except Exception as exc:  # noqa: BLE001
-            print("无法加载校验（不影响导入，运行时可能失败）: %s" % exc)
+            print("安全校验失败（不会自动执行不可信模型）: %s" % exc)
+            print("请在确认该模型来源可信后，再手动运行推理。")
 
     print("已导入音色: id=%s（%s）" % (vdir.name, vdir))
     print(json.dumps(meta, ensure_ascii=False, indent=2))
@@ -171,7 +175,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("list")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", default=None, help="把报告写入该路径（JSON）")
     p.set_defaults(fn=cmd_list)
 
     p = sub.add_parser("import")

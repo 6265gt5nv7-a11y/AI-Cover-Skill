@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -28,7 +29,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import models_dir, manifest, MSST_DIR, APPLIO_DIR  # noqa: E402
+from _paths import models_dir, manifest, MSST_DIR, APPLIO_DIR, venv_python_path  # noqa: E402
 
 GROUPS = {
     "core": {
@@ -68,7 +69,7 @@ SCOPE_MODELS = {
     "core": [],
     "separation": ["msst-vocals"],
     "rvc": ["applio-contentvec", "applio-rmvpe"],
-    "lite": ["applio-contentvec", "applio-rmvpe"],
+    "lite": ["applio-contentvec", "applio-rmvpe", "demucs-htdemucs"],
     "all": ["msst-vocals", "applio-contentvec", "applio-rmvpe"],
 }
 
@@ -185,12 +186,15 @@ def main() -> int:
     for mid, m in report["models"].items():
         if m["ok"]:
             continue
-        if mid in SCOPE_MODELS[args.scope]:
+        in_scope = mid in SCOPE_MODELS[args.scope]
+        if in_scope:
             required_missing.append("模型 %s（%s）" % (mid, m["required_by"]))
-        elif not m.get("optional"):
+        elif m.get("optional"):
+            warnings.append("可选模型 %s 未安装（%s）" % (mid, m["required_by"]))
+        elif args.scope == "all":
             required_missing.append("模型 %s（%s）" % (mid, m["required_by"]))
         else:
-            warnings.append("可选模型 %s 未安装（%s）" % (mid, m["required_by"]))
+            warnings.append("非本任务范围的模型 %s 未安装（%s）" % (mid, m["required_by"]))
 
     print("== AI-Cover-Skill v2 doctor ==")
     print("OS: %s %s | Python %s%s" % (report["os"], report["arch"], report["python"],
@@ -210,6 +214,9 @@ def main() -> int:
         print("[%s] %d/%d files | %s" % (mid, present, len(m["files"]),
                                          "OK" if m["ok"] else "MISSING"))
     print("建议模式: %s" % recommend_mode(report["gpu"], report["models"]))
+    vp = venv_python_path()
+    if vp and os.path.abspath(sys.executable) != os.path.abspath(vp):
+        print("提示: 包内 .venv 已存在，建议用它执行脚本:\n  %s" % vp)
     if args.json:
         Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print("report written to %s" % args.json)

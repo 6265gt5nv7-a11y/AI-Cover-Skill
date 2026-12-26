@@ -12,25 +12,30 @@
 ## 快速开始
 
 ```bash
-python scripts/doctor.py                        # 只读自检，会建议模式
-python scripts/install.py deps --mode lite      # 装依赖（默认阿里镜像，建包内 .venv）
-python scripts/install.py models --mode lite --voice feiyu --prefer-mirror   # 按需下模型
-python scripts/recommend.py --source 人声.wav --json                        # 音域分析与 pitch 建议
-python scripts/trial.py --input 歌.wav --start 60 --duration 20 --voices feiyu --pitch 7 --json
-python scripts/pipeline.py --input 歌.wav --out-dir out/01 --voice feiyu --pitch 7 --mode lite --json out/01/report.json
+python scripts/doctor.py --json doctor_report.json              # 只读自检，会建议模式
+python scripts/install.py deps --mode auto                      # 装锁定依赖（建包内 .venv）
+python scripts/install.py models --mode auto --voice feiyu --prefer-mirror   # 按需下模型
+python scripts/recommend.py --source 人声.wav --json rec.json   # 音域分析与 pitch 建议
+python scripts/trial.py --input 歌.wav --start 60 --duration 20 --voices feiyu --pitch 7 --out-dir trials/run1 --json trials/run1/trial.json
+python scripts/pipeline.py --input 歌.wav --out-dir out/01 --voice feiyu --pitch 7 --mode auto --json out/01/report.json
 ```
 
 中文图文教程见 [docs/QUICKSTART_CN.md](docs/QUICKSTART_CN.md)；模式对比与实测耗时见
 [docs/MODES.md](docs/MODES.md)；变更见 [CHANGELOG.md](CHANGELOG.md)；测试矩阵见
-[VERIFICATION.md](VERIFICATION.md)。
+[VERIFICATION.md](VERIFICATION.md)；给完全没参与开发的同学的入门见 [START_HERE.md](START_HERE.md)。
+
+> **本 ZIP 不是完全离线包**：依赖安装需 PyPI 镜像，模型获取需镜像下载或手动导入
+> （离线方案：`install.py wheels` 打依赖快照 + 手动搬运 `models/assets/`）。
 
 ## 三种模式
 
-| 模式 | 适用 | 分离 | 首次下载 |
+| 模式 | 适用 | 分离 | 总下载（约） |
 |---|---|---|---|
-| Lite | 无独显 / 片段 ≤90 s | demucs（CPU） | ~0.65 GB + 音色 |
-| Standard | NVIDIA GPU / 整曲 | kim + karaoke | ~1.7 GB + 音色 |
+| Lite | 无独显 / 片段 ≤90 s | demucs（CPU） | ≈1.1 GB（含音色） |
+| Standard | NVIDIA GPU / 整曲 | kim + karaoke | ≈4.4 GB（含音色） |
 | Pro | Standard + 咬字/降噪微调 | 同 Standard | 同 Standard |
+
+各脚本默认 `--mode auto`：无 GPU → Lite，有 GPU → Standard。
 
 ## 目录结构
 

@@ -23,54 +23,57 @@ python scripts/doctor.py --json doctor_report.json
 ```
 
 它会告诉你：操作系统、Python 版本、有没有 NVIDIA 显卡、缺哪些依赖、缺哪些模型、
-以及建议用哪种模式（无独显 → Lite；有独显 → Standard）。
+以及建议用哪种模式。**各脚本默认 `--mode auto`：无独显 → Lite，有独显 → Standard。**
 
 ## 第 2 步：安装（会联网下载，请先征得用户同意）
 
 ```bash
-# 按 doctor 建议选模式。安装到包内 .venv，不影响系统 Python
-python scripts/install.py deps --mode lite        # 无独显
-python scripts/install.py deps --mode standard    # 有 NVIDIA 显卡
+python scripts/install.py deps --mode auto     # 按显卡自动选 lite/standard，装到包内 .venv
 ```
 
-pip 默认走阿里云镜像；网络差可加 `--pip-mirror https://pypi.tuna.tsinghua.edu.cn/simple/`。
+依赖默认使用 `locks/` 里的锁定版本（实测组合），pip 默认走阿里云镜像；
+网络差可加 `--pip-mirror https://pypi.tuna.tsinghua.edu.cn/simple/`。
+装完后一律用包内解释器执行，例如（Windows）：
+
+```bash
+.venv\Scripts\python.exe scripts\doctor.py --json doctor_report.json
+```
 
 ## 第 3 步：下模型（只下当前模式需要的）
 
 ```bash
-python scripts/install.py models --mode lite --voice feiyu --prefer-mirror
-python scripts/install.py models --mode standard --voice feiyu --prefer-mirror
+python scripts/install.py models --mode auto --voice feiyu --prefer-mirror
 ```
 
-- `--prefer-mirror`：优先 hf-mirror.com（国内镜像），官方源兜底。
-- 打不开 huggingface.co 也没关系：manifest 里还有 ModelScope 等来源。
-- 完全离线：见 `models/README.md`，把文件手动放进 `models/assets/` 对应路径即可。
+- 只下当前模式必要模型（Lite 含 demucs 权重；Standard 含 kim/karaoke），音色必须显式 `--voice`。
+- `--prefer-mirror`：hf-mirror.com 国内镜像优先，官方源兜底。
+- 完全离线：见 `models/README.md`，把文件手动放进 `models/assets/` 对应路径。
 
 ## 第 4 步：选音色与音高
 
 ```bash
-python scripts/recommend.py --requirements '{"gender":"female","style":"dark"}' --json
+python scripts/recommend.py --requirements '{"gender":"female","style":"dark"}' --json rec.json
 # 把歌的人声喂进去，得到 pitch 建议（按整段音域分布计算，不只中位音高）
-python scripts/recommend.py --source 人声.wav --json
+python scripts/recommend.py --source 人声.wav --json rec.json
 ```
 
-自己手上的合法 RVC 模型也可以导入：
+自己手上的合法 RVC 模型也可以导入（先下载到本地文件，再导入，绝不直接执行远程内容）：
 
 ```bash
 python scripts/voices.py import --pth 某音色.pth --index 某音色.index \
-    --name 我的音色 --gender female --lang zh --style 温柔 --license 自用
+    --name 我的音色 --gender female --lang zh --style 温柔 --license 自用 --verify
 ```
 
 ## 第 5 步：先试听 20 秒，再出整曲
 
 ```bash
-# 两个音色各做一段 20 秒试听（15-30 秒）
+# 一个音色做一段 20 秒试听（15-30 秒）
 python scripts/trial.py --input 歌.wav --start 60 --duration 20 \
-    --voices feiyu,我的音色 --pitch 7 --out-dir trials/run1 --json
+    --voices feiyu --pitch 7 --out-dir trials/run1 --json trials/run1/trial.json
 
-# 满意后出整曲
+# 满意后出整曲（--mode auto 自动按显卡选模式）
 python scripts/pipeline.py --input 歌.wav --out-dir out/song1 \
-    --voice feiyu --pitch 7 --mode lite --json out/song1/report.json
+    --voice feiyu --pitch 7 --mode auto --json out/song1/report.json
 ```
 
 成果在 `out/song1/master.wav`，五门验收与模型 SHA 溯源在 `report.json`。

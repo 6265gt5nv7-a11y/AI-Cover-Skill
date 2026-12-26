@@ -30,14 +30,25 @@ import soundfile as sf
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, sosfiltfilt
 try:
-    from pedalboard import BrickwallLimiter  # pedalboard < 1.0
-except ImportError:  # pedalboard >= 1.0 renamed it to Limiter
+    from pedalboard import BrickwallLimiter  # pedalboard < 1.0：真峰值限幅器
+    _HAS_TRUE_PEAK_LIMITER = True
+except ImportError:  # pedalboard >= 1.0 只有普通 Limiter，且不同版本参数集不同
     from pedalboard import Limiter as _Limiter
+    _HAS_TRUE_PEAK_LIMITER = False
 
     def BrickwallLimiter(ceiling_db=0.0, release_ms=100.0, lookahead_ms=1.0,
                          true_peak=False, **kwargs):
-        return _Limiter(threshold_db=ceiling_db, release_ms=release_ms,
-                        lookahead_ms=lookahead_ms, **kwargs)
+        # 降级为普通峰值限幅器：只传该版本支持的参数。
+        # 注意：这不是 true-peak 限幅，成品真峰值由 verify_mix.py 复核。
+        for args in ((dict(threshold_db=ceiling_db, release_ms=release_ms,
+                           lookahead_ms=lookahead_ms),),
+                     (dict(threshold_db=ceiling_db, release_ms=release_ms),),
+                     (dict(threshold_db=ceiling_db),)):
+            try:
+                return _Limiter(**args[0])
+            except TypeError:
+                continue
+        raise RuntimeError("pedalboard Limiter 参数不兼容，请升级或降级 pedalboard")
 
 from pedalboard import (
     Compressor,

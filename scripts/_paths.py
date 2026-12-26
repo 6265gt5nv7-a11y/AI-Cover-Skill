@@ -40,6 +40,45 @@ def models_dir() -> Path:
     return PKG_ROOT / "models" / "assets"
 
 
+def venv_python_path() -> str | None:
+    """Package-local venv interpreter if install.py created one."""
+    if os.name == "nt":
+        p = PKG_ROOT / ".venv" / "Scripts" / "python.exe"
+    else:
+        p = PKG_ROOT / ".venv" / "bin" / "python"
+    return str(p) if p.is_file() else None
+
+
+def has_gpu() -> bool:
+    """True when a usable NVIDIA GPU is visible (torch first, then nvidia-smi)."""
+    import importlib.util
+    import shutil
+    import subprocess
+
+    if importlib.util.find_spec("torch") is not None:
+        try:
+            import torch  # noqa: F401
+            if torch.cuda.is_available():
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=15)
+        if out.returncode == 0 and out.stdout.strip():
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def resolve_mode(mode: str) -> str:
+    """auto -> lite without GPU, standard with GPU."""
+    if mode == "auto":
+        return "lite" if not has_gpu() else "standard"
+    return mode
+
+
 def manifest() -> dict:
     # utf-8-sig tolerates a BOM, which Windows editors may add to the JSON files
     return json.loads(MODELS_MANIFEST.read_text(encoding="utf-8-sig"))
