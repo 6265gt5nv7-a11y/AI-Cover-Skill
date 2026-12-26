@@ -1,0 +1,13 @@
+# Source separation (MSST, bundled under third_party/msst). Requires torch/torchaudio
+# (install separately: scripts/install.py deps --torch cu128|cpu) and a CUDA-capable
+# NVIDIA GPU for reasonable speed (CPU works but is slow).
+librosa>=0.10
+soundfile>=0.13
+numpy>=1.26
+einops>=0.7
+omegaconf>=2.3
+ml_collections>=0.1
+beartype>=0.14
+rotary_embedding_torch>=0.3
+tqdm>=4.60
+PyYAML>=6.0

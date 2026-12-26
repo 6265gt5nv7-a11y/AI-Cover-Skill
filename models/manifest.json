@@ -1,0 +1,136 @@
+﻿{
+  "schema": "ai-cover-skill-models-v1",
+  "note": "本清单只记录下载源与校验值，不随包分发任何模型权重。",
+  "models": [
+    {
+      "id": "msst-vocals",
+      "name": "MelBand Roformer (kim) - 人声/伴奏分离",
+      "required_by": "分离第一步",
+      "license": "权重由模型作者发布，仅限个人使用；见 Hugging Face 模型页许可说明。",
+      "files": [
+        {
+          "path": "msst/vocals/MelBandRoformer.ckpt",
+          "size_bytes": 913106900,
+          "sha256": "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e",
+          "sources": [
+            {"url": "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt", "note": "官方（需能访问 huggingface.co）"},
+            {"url": "https://hf-mirror.com/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt", "note": "hf-mirror 镜像（推荐中国大陆网络）"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "msst-karaoke", "optional": true,
+      "name": "BS-Roformer karaoke (Frazer/Becruily) - 主唱/和声分离",
+      "required_by": "分离第二步（可选）",
+      "license": "权重由模型作者发布，仅限个人使用。",
+      "files": [
+        {
+          "path": "msst/karaoke/bs_roformer_karaoke_frazer_becruily.ckpt",
+          "size_bytes": 204436907,
+          "sha256": "eb90ee24c1154d83fbcfd27e96182f19e061557cc6e4746953125e08c29389f9",
+          "sources": [
+            {"url": "https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt", "note": "官方"},
+            {"url": "https://hf-mirror.com/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt", "note": "hf-mirror 镜像"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "applio-contentvec",
+      "name": "ContentVec 768 (旧 fairseq 格式) - RVC 内容特征提取",
+      "required_by": "换声必装",
+      "license": "MIT（ContentVec 项目）；权重文件见上游说明。",
+      "files": [
+        {
+          "path": "applio/embedders/contentvec/pytorch_model.bin",
+          "size_bytes": 378342945,
+          "sha256": "d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e",
+          "sources": [
+            {"url": "https://huggingface.co/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/embedders/contentvec/pytorch_model.bin", "note": "官方"},
+            {"url": "https://hf-mirror.com/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/embedders/contentvec/pytorch_model.bin", "note": "hf-mirror 镜像"}
+          ]
+        },
+        {
+          "path": "applio/embedders/contentvec/config.json",
+          "size_bytes": 1388,
+          "sha256": "2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b",
+          "sources": [
+            {"url": "https://huggingface.co/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/embedders/contentvec/config.json", "note": "官方"},
+            {"url": "https://hf-mirror.com/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/embedders/contentvec/config.json", "note": "hf-mirror 镜像"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "applio-rmvpe",
+      "name": "RMVPE - RVC 音高提取",
+      "required_by": "换声必装",
+      "license": "MIT（RMVPE 项目）。",
+      "files": [
+        {
+          "path": "applio/predictors/rmvpe.pt",
+          "size_bytes": 181184272,
+          "sha256": "6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193",
+          "sources": [
+            {"url": "https://huggingface.co/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/predictors/rmvpe.pt", "note": "官方"},
+            {"url": "https://hf-mirror.com/IAHispano/Applio/resolve/b81f9708367b124b29a47788e4c89b721166234f/Resources/predictors/rmvpe.pt", "note": "hf-mirror 镜像"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice-feiyu", "optional": true,
+      "name": "大肥鱼（FeiyuVoice-RVC v1）",
+      "required_by": "可选音色",
+      "license": "作者声明：自用随意、不可商用。本包不分发该权重。",
+      "files": [
+        {
+          "path": "voices/feiyu/FeiyuVoice-RVC-v1.pth",
+          "size_bytes": 55191150,
+          "sha256": "bcc3f4de74f87e102358db704c0fb75fc700fd8f44f491494287cc0b071a1dfe",
+          "sources": [
+            {"url": "https://modelscope.cn/models/Esmerubphire/FeiyuVoice-RVC/resolve/master/FeiyuVoice-RVC-v1.pth", "note": "ModelScope（推荐中国大陆网络）"},
+            {"url": "https://huggingface.co/Esmerubphire/FeiyuVoice-RVC/resolve/main/FeiyuVoice-RVC-v1.pth", "note": "Hugging Face 官方"}
+          ]
+        },
+        {
+          "path": "voices/feiyu/FeiyuVoice-RVC-v1.index",
+          "size_bytes": 32004419,
+          "sha256": "3821de84cf7ad3e2be40475ee06c261da03be25b0583e571f568da2658a0732a",
+          "sources": [
+            {"url": "https://modelscope.cn/models/Esmerubphire/FeiyuVoice-RVC/resolve/master/FeiyuVoice-RVC-v1.index", "note": "ModelScope"},
+            {"url": "https://huggingface.co/Esmerubphire/FeiyuVoice-RVC/resolve/main/FeiyuVoice-RVC-v1.index", "note": "Hugging Face 官方"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice-mutsumi", "optional": true,
+      "name": "若叶睦（Wakaba Mutsumi RVC v2 40k）",
+      "required_by": "可选音色",
+      "license": "非官方社区训练产物，与角色/版权方无关；仅限个人使用。本包不分发该权重。",
+      "files": [
+        {
+          "path": "voices/mutsumi/mutsumi.pth",
+          "size_bytes": 55223661,
+          "sha256": "988f7fddb83108d560c60993a6544062ac93c094934e3070a7a21650b22ceb9c",
+          "sources": [
+            {"url": "https://huggingface.co/TogetsuDo/mutsumi-rvc/resolve/main/mutsumi.pth", "note": "官方"},
+            {"url": "https://hf-mirror.com/TogetsuDo/mutsumi-rvc/resolve/main/mutsumi.pth", "note": "hf-mirror 镜像"}
+          ]
+        },
+        {
+          "path": "voices/mutsumi/added_IVF345_Flat_nprobe_1_mutsumi_v2.index",
+          "size_bytes": 42553419,
+          "sha256": "485866062b1ab31d3349fec176fc90fdb26ab07746151e7aaf3917f9c19dd28d",
+          "sources": [
+            {"url": "https://huggingface.co/TogetsuDo/mutsumi-rvc/resolve/main/added_IVF345_Flat_nprobe_1_mutsumi_v2.index", "note": "官方"},
+            {"url": "https://hf-mirror.com/TogetsuDo/mutsumi-rvc/resolve/main/added_IVF345_Flat_nprobe_1_mutsumi_v2.index", "note": "hf-mirror 镜像"}
+          ]
+        }
+      ]
+    }
+  ]
+}
+

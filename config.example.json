@@ -1,0 +1,5 @@
+{
+  "_comment": "可选配置。把本文件改名为 config.json 放在包根目录即生效；",
+  "_comment2": "models_dir 指向模型权重所在目录（默认 models/assets，也可用环境变量 AI_COVER_MODELS_DIR）。",
+  "models_dir": "C:/path/to/your/weights"
+}

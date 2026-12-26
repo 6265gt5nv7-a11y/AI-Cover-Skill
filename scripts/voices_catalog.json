@@ -1,0 +1,42 @@
+{
+  "schema": "ai-cover-skill-voices-v1",
+  "note": "只收录有明确下载来源的音色。权重一律不随包分发；下载与使用请遵守各条目许可。",
+  "voices": [
+    {
+      "id": "feiyu",
+      "name": "大肥鱼",
+      "lang": ["zh"],
+      "gender": "female",
+      "style": ["cute", "soft", "childlike"],
+      "backend": "rvc",
+      "version": "RVC v2 / 40 kHz",
+      "typical_f0_hz": [220, 480],
+      "pitch_hint": "男声源常用 +7~+12 半音；女声源通常 0 即可",
+      "license": "作者声明：自用随意、不可商用。",
+      "sources": [
+        {"name": "ModelScope", "url": "https://modelscope.cn/models/Esmerubphire/FeiyuVoice-RVC"},
+        {"name": "Hugging Face", "url": "https://huggingface.co/Esmerubphire/FeiyuVoice-RVC"}
+      ]
+    },
+    {
+      "id": "mutsumi",
+      "name": "若叶睦",
+      "lang": ["zh", "ja"],
+      "gender": "female",
+      "style": ["dark", "soft", "low", "monotone"],
+      "backend": "rvc",
+      "version": "RVC v2 / 40 kHz",
+      "typical_f0_hz": [180, 360],
+      "pitch_hint": "音色偏沉；男声源 +7 较自然，+12 会明显变尖",
+      "license": "非官方社区训练产物，与角色/版权方无关；仅限个人使用。",
+      "sources": [
+        {"name": "Hugging Face", "url": "https://huggingface.co/TogetsuDo/mutsumi-rvc"},
+        {"name": "hf-mirror", "url": "https://hf-mirror.com/TogetsuDo/mutsumi-rvc"}
+      ]
+    }
+  ],
+  "more_voices": [
+    {"name": "BanG Dream 全员 RVC 合集", "url": "https://huggingface.co/Wanlau/RVC_BanGDream", "note": "包含 MYGO/Ave Mujica 等角色，需自行核对各角色许可"},
+    {"name": "MYGO/Ave Mujica 8 人官方演示音色（DDSP 6.2，非本技能支持的 RVC 格式）", "url": "https://pan.baidu.com/s/1GJBrq3287GA_KKwNudFDpw?pwd=2aj9", "note": "百度网盘，提取码 2aj9；需要 DDSP-SVC 6.2 环境，不在本技能范围内"}
+  ]
+}

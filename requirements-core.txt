@@ -1,0 +1,8 @@
+# Core (CPU): mixing, mastering, verification, pitch shift.
+# Works without a GPU; install with:  python scripts/install.py deps --group core
+numpy>=1.26
+scipy>=1.11
+soundfile>=0.13
+pyloudnorm>=0.1
+pedalboard>=0.8
+soxr>=0.3

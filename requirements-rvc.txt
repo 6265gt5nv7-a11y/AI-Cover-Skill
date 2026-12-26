@@ -1,0 +1,15 @@
+# RVC voice conversion (bundled Applio runtime under third_party/applio).
+# Requires torch/torchaudio (install separately). CPU works but is slow;
+# an NVIDIA GPU with CUDA 12.8+ wheels is strongly recommended.
+faiss-cpu>=1.8
+torchcrepe>=0.0.24
+torchfcpe>=0.0.4
+transformers>=4.42
+soundfile>=0.13
+librosa>=0.10
+scipy>=1.11
+soxr>=0.3
+einops>=0.7
+click>=8.0
+tqdm>=4.60
+numpy>=1.26
