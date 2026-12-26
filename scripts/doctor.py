@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
-"""Environment and dependency doctor for AI-Cover-Skill.
+"""Environment and dependency doctor for AI-Cover-Skill v2.
 
-Checks: OS / architecture, Python version, GPU (nvidia-smi or torch), the three
-dependency groups (core / separation / rvc), bundled third-party code, ffmpeg,
-and every model file listed in models/manifest.json.
+Checks: OS / architecture, Python version, GPU, dependency groups, bundled code,
+ffmpeg, and every model file listed in models/manifest.json (size + optional
+full SHA-256 with --hash).
 
-Exit codes: 0 = everything needed for the checked scope is present,
-            1 = warnings (optional items missing),
-            2 = a required model or dependency is missing.
+Scopes map directly to tasks:
+  core        mixing/mastering/verification/shift (no GPU, no models)
+  separation  source separation (needs msst models)
+  rvc         voice conversion (needs contentvec + rmvpe)
+  lite        Lite mode: CPU short-clip cover (core + rvc + demucs)
+  all         the full Standard pipeline
+
+Exit codes: 0 = scope satisfied, 1 = optional items missing (warnings),
+            2 = a required dependency or model is missing.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import platform
@@ -21,7 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import models_dir, manifest, PKG_ROOT, MSST_DIR, APPLIO_DIR  # noqa: E402
+from _paths import models_dir, manifest, MSST_DIR, APPLIO_DIR  # noqa: E402
 
 GROUPS = {
     "core": {
@@ -29,7 +36,7 @@ GROUPS = {
         "modules": ["numpy", "scipy", "soundfile", "pyloudnorm", "pedalboard"],
     },
     "separation": {
-        "needed_by": "人声/伴奏与主唱/和声分离（MSST）",
+        "needed_by": "人声/伴奏与主唱/和声分离（MSST，kim/karaoke）",
         "modules": ["torch", "torchaudio", "librosa", "omegaconf", "ml_collections",
                     "beartype", "rotary_embedding_torch", "einops"],
     },
@@ -37,6 +44,32 @@ GROUPS = {
         "needed_by": "音色换声（Applio RVC v2）",
         "modules": ["torch", "faiss", "torchcrepe", "torchfcpe", "transformers", "soxr", "click"],
     },
+    "lite": {
+        "needed_by": "Lite 模式轻量分离（demucs，CPU 短片段）",
+        "modules": ["demucs"],
+    },
+    "optional": {
+        "needed_by": "降噪/共振峰微调等 Pro 附加能力",
+        "modules": ["noisereduce"],
+    },
+}
+
+# 每个任务范围需要的依赖组（组内缺任一模块即视为该组缺失）
+SCOPE_GROUPS = {
+    "core": ["core"],
+    "separation": ["separation"],
+    "rvc": ["rvc"],
+    "lite": ["core", "rvc", "lite"],
+    "all": ["core", "separation", "rvc"],
+}
+
+# 每个任务范围必须就位的模型
+SCOPE_MODELS = {
+    "core": [],
+    "separation": ["msst-vocals"],
+    "rvc": ["applio-contentvec", "applio-rmvpe"],
+    "lite": ["applio-contentvec", "applio-rmvpe"],
+    "all": ["msst-vocals", "applio-contentvec", "applio-rmvpe"],
 }
 
 
@@ -63,7 +96,15 @@ def gpu_info() -> dict:
     return {"kind": "none", "details": "no NVIDIA GPU detected"}
 
 
-def check_models() -> dict:
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(8 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_models(verify_hash: bool) -> dict:
     mdir = models_dir()
     results = {}
     for entry in manifest().get("models", []):
@@ -73,8 +114,13 @@ def check_models() -> dict:
             p = Path(mdir) / f["path"]
             if p.is_file():
                 size_ok = p.stat().st_size == f["size_bytes"]
-                detail.append({"file": f["path"], "present": True, "size_ok": size_ok})
+                hash_ok = None
+                if verify_hash and f.get("sha256"):
+                    hash_ok = sha256_file(p) == f["sha256"].lower()
+                    ok = ok and hash_ok
                 ok = ok and size_ok
+                detail.append({"file": f["path"], "present": True,
+                               "size_ok": size_ok, "hash_ok": hash_ok})
             else:
                 detail.append({"file": f["path"], "present": False})
                 ok = False
@@ -84,14 +130,24 @@ def check_models() -> dict:
     return results
 
 
+def recommend_mode(gpu: dict, models: dict) -> str:
+    has_gpu = gpu["kind"] in ("nvidia", "torch")
+    if not has_gpu:
+        return "lite"
+    if not models.get("msst-karaoke", {}).get("ok"):
+        return "lite"
+    return "standard"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", default=None, help="write report to this file")
-    ap.add_argument("--scope", default="all", choices=["core", "separation", "rvc", "all"],
-                    help="which dependency groups count as required")
+    ap.add_argument("--scope", default="all", choices=list(SCOPE_GROUPS))
+    ap.add_argument("--hash", action="store_true", help="对存在的模型做全量 SHA-256 校验（慢）")
     args = ap.parse_args()
 
     report = {
+        "skill_version": "2.0",
         "os": platform.system(),
         "arch": platform.machine(),
         "python": platform.python_version(),
@@ -103,34 +159,40 @@ def main() -> int:
             "applio_core": (APPLIO_DIR / "core.py").is_file(),
         },
         "models_dir": str(models_dir()),
+        "scope": args.scope,
         "dependency_groups": {},
-        "models": check_models(),
+        "models": check_models(args.hash),
     }
 
-    required_missing = []
-    warnings = []
-    for group, spec in GROUPS.items():
-        missing = [m for m in spec["modules"] if not has_module(m)]
-        report["dependency_groups"][group] = {"needed_by": spec["needed_by"], "missing": missing}
-        if group in (args.scope, "all") and group != "all":
-            pass
-        if args.scope in ("all", group) and missing:
-            if group == "core" and args.scope == "all":
-                warnings.append("core missing: %s" % missing)
-            elif args.scope != "all":
-                required_missing.append("%s (%s): %s" % (group, spec["needed_by"], missing))
-    if args.scope == "all":
-        for g in ("core", "separation", "rvc"):
-            if report["dependency_groups"][g]["missing"]:
-                warnings.append("%s missing: %s" % (g, report["dependency_groups"][g]["missing"]))
-    for mid, m in report["models"].items():
-        if not m["ok"]:
-            if m.get("optional"):
-                warnings.append("optional model %s missing (%s)" % (mid, m["required_by"]))
-            else:
-                required_missing.append("model %s (%s)" % (mid, m["required_by"]))
+    required_missing, warnings = [], []
 
-    print("== AI-Cover-Skill doctor ==")
+    def group_missing(g: str) -> list:
+        return [m for m in GROUPS[g]["modules"] if not has_module(m)]
+
+    for g in GROUPS:
+        missing = group_missing(g)
+        report["dependency_groups"][g] = {"needed_by": GROUPS[g]["needed_by"], "missing": missing}
+
+    for g in SCOPE_GROUPS[args.scope]:
+        missing = report["dependency_groups"][g]["missing"]
+        if missing:
+            required_missing.append("依赖组 %s（%s）: %s" % (g, GROUPS[g]["needed_by"], ", ".join(missing)))
+    for g in set(GROUPS) - set(SCOPE_GROUPS[args.scope]):
+        missing = report["dependency_groups"][g]["missing"]
+        if missing:
+            warnings.append("未在本任务范围的依赖组 %s 缺失: %s" % (g, ", ".join(missing)))
+
+    for mid, m in report["models"].items():
+        if m["ok"]:
+            continue
+        if mid in SCOPE_MODELS[args.scope]:
+            required_missing.append("模型 %s（%s）" % (mid, m["required_by"]))
+        elif not m.get("optional"):
+            required_missing.append("模型 %s（%s）" % (mid, m["required_by"]))
+        else:
+            warnings.append("可选模型 %s 未安装（%s）" % (mid, m["required_by"]))
+
+    print("== AI-Cover-Skill v2 doctor ==")
     print("OS: %s %s | Python %s%s" % (report["os"], report["arch"], report["python"],
                                        " (>=3.9 OK)" if report["python_ok"] else " (need >=3.9)"))
     print("GPU: %s" % report["gpu"]["details"])
@@ -138,17 +200,18 @@ def main() -> int:
     print("bundled: MSST=%s Applio=%s" % (report["bundled"]["msst_inference"],
                                           report["bundled"]["applio_core"]))
     print("models dir: %s" % report["models_dir"])
-    for group, g in report["dependency_groups"].items():
-        print("[%s] %s -> %s" % (group, g["needed_by"],
-                                 "OK" if not g["missing"] else "missing: " + ", ".join(g["missing"])))
+    print("scope: %s" % args.scope)
+    for g, info in report["dependency_groups"].items():
+        print("[%s] %s -> %s" % (g, info["needed_by"],
+                                 "OK" if not info["missing"] else "missing: " + ", ".join(info["missing"])))
     print("-- models --")
     for mid, m in report["models"].items():
         present = sum(1 for f in m["files"] if f["present"])
         print("[%s] %d/%d files | %s" % (mid, present, len(m["files"]),
                                          "OK" if m["ok"] else "MISSING"))
+    print("建议模式: %s" % recommend_mode(report["gpu"], report["models"]))
     if args.json:
-        Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=2),
-                                   encoding="utf-8")
+        Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print("report written to %s" % args.json)
 
     if required_missing:
@@ -157,11 +220,11 @@ def main() -> int:
             print(" - " + line)
         return 2
     if warnings:
-        print("\nWARNINGS (run scripts/install.py to fix):")
+        print("\nWARNINGS:")
         for line in warnings:
             print(" - " + line)
         return 1
-    print("\nAll checks passed.")
+    print("\nAll checks passed (scope=%s)." % args.scope)
     return 0
 
 

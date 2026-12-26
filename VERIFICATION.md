@@ -1,41 +1,83 @@
-# 验证报告（VERIFICATION）
+# 验证报告 v2.0（VERIFICATION）
 
-本文件记录 AI-Cover-Skill v1.0 交付时的实测状态。
+本文件记录 AI-Cover-Skill v2.0 交付时的实测状态。测试原则：能用真实推理验证的
+绝不用 dry-run 代替；无法在本机完成的测试明确标注「未验证」并说明原因。
 
-## 已验证功能（实测通过）
+## 测试环境
 
-| # | 项目 | 环境 | 结果 |
+- 开发机：Windows 11（x64），CPU Intel（笔记本），GPU NVIDIA RTX 5070 Ti Laptop 12 GB（CUDA 12.8 轮子 torch 2.11.0+cu128）
+- 干净环境：Python 3.11 venv（uv 创建，仅装 requirements-core.txt）；Python 3.11 venv（install.py 自动创建，Lite CPU 全量安装）
+- 网络：中国大陆普通网络（实测 huggingface.co 不可达，hf-mirror.com / ModelScope / 阿里云 PyPI 可达）
+
+## P0 工程问题修复验证
+
+| # | 项 | 方式 | 结果 |
 |---|---|---|---|
-| 1 | `doctor.py` 环境自检（OS/架构/Python/GPU/三组依赖/模型清单/SHA 门禁） | 系统 Python 3.14（无任何依赖） | ✅ 输出正确，exit code 语义正确（缺模型=2，缺可选=1，全绿=0） |
-| 2 | `pipeline.py --dry-run` 编排（8 步命令链 + report.json） | 系统 Python 3.14 | ✅ 全流程命令生成正确 |
-| 3 | 纯 CPU 混音链：`mix_master.py` → `verify_mix.py` | **全新 venv（Python 3.11 + requirements-core.txt）**，无 GPU、无模型 | ✅ −14 LUFS / 真峰值 / 立体声宽度通过；crest 为报告项（合成夹具动态有限） |
-| 4 | 两级分离（kim 人声/伴奏 + karaoke 主唱/和声，捆绑 MSST 代码） | RTX 5070 Ti Laptop / Python 3.11 / torch 2.11+cu128 | ✅ 30 s 与整曲均通过 |
-| 5 | RVC 换声（捆绑 Applio 代码子集 + 运行时资产链接），大肥鱼与若叶睦两套音色 | 同上 | ✅ 输出 40 kHz 单声道；模型/索引/输入 SHA-256 全量记录 |
-| 6 | 非八度移调（+7：伴奏+和声同步升 5 度，`shift.py`） | 同上 | ✅ 音高校验：主唱 233 Hz × 1.498 = 349 Hz |
-| 7 | 一键端到端 `pipeline.py`（30 s 真实歌曲切片，含 karaoke、移调、混音、验收） | 同上 | ✅ 5 项验收全 PASS（−14.04 LUFS / −1.00 dBTP / crest 16.90 / 立体声 0.696） |
-| 8 | `recommend.py` 音色推荐（偏好过滤 + 音域分析 + pitch 建议） | 同上 | ✅ 目录过滤与建议数值正确 |
-| 9 | `install.py models` 的清单驱动下载与校验（fetch.py：分块/断点/多源回退/SHA-256） | 开发机网络 | ✅（本机此前以同方案下载全部权重并校验通过；本次未重复下载） |
-| 10 | 包内无绝对路径/个人路径扫描 | 全文 grep | ✅ 仅命中第三方上游仓库名 |
+| 1 | torch/torchaudio 独立 pip 参数 | 代码审查 + Lite 安装实跑 | ✅ |
+| 2 | fetch HEAD 失败回退 | 测试 1（首 URL 不可解析→第二源成功+sha 校验） | ✅ |
+| 3 | prefer-mirror 顺序调整 | 代码审查（mirror 在前、原始在后，去重） | ✅ |
+| 4 | 无 Range 回退 | 本地无 Range http.server 实测整文件下载 | ✅ |
+| 5 | 已有模型 SHA 门禁+损坏清理 | 测试 3（错误 sha → 文件与 .chunks 均被清理）；install.py 代码审查 | ✅ |
+| 6 | 依赖锁定文件 | locks/ 由实测环境自动提取（core 来自全新 venv，其余来自运行环境） | ✅ |
+| 7 | BrickwallLimiter 兼容 | 兼容 shim 代码 + CPU 混音测试在 pedalboard 0.9.26 实跑 | ✅ |
+| 8 | 缺依赖清单补充 | requirements-lite.txt / requirements-optional.txt 新增 | ✅ |
+| 9 | doctor 范围/退出码 | --scope core/sep/rvc/lite/all 实跑（lite+--hash 全绿 rc=0；空环境 rc=2） | ✅ |
+| 10 | 独立 venv | install.py 自动创建 .venv 并在其中安装（Lite 实跑验证） | ✅ |
+| 11 | TLS 默认开启 | 代码审查（无 --trusted-host 默认；--insecure 显式开启） | ✅ |
+| 12 | ZIP 正斜杠 | Python zipfile 打包 + 解压校验 | ✅ |
 
-## 硬件要求
+## P1 中国大陆环境验证
 
-| 路线 | 最低 | 实测 |
+| # | 项 | 方式 | 结果 |
+|---|---|---|---|
+| 1 | 国内源优先 | install.py check-network 实测：阿里 PyPI 0.13s、清华 0.23s、阿里 cu128 0.23s、hf-mirror 0.65s、ModelScope 0.77s 全 OK；huggingface.co 不可达 | ✅ |
+| 2 | 模型来源/版本/SHA/手动导入 | manifest.json 全部字段 + install.py guide 输出 | ✅ |
+| 3 | 连通性检测 | install.py check-network 实测（见上） | ✅ |
+| 4 | 离线 wheels（含 torch） | `install.py wheels --torch cu128 --platform win_amd64 --python-version 311` 真实下载打包成功；offline-install 命令链代码审查 | ✅（离线安装本机未复跑：见未验证项） |
+| 5 | 三模式推荐 | doctor 按 GPU 推荐 standard；无 GPU 建议 lite | ✅ |
+| 6 | Lite 轻量分离 | demucs CPU 实测 30 s 素材 13.9 s（权重已缓存）；首次权重下载来自境外站点，国内可用性见未验证项 | ✅ |
+| 7 | 按需下载 | install.py models 默认只下当前模式必要模型，音色需显式 --voice | ✅ |
+| 8 | 模式耗时/体积表 | docs/MODES.md（含本机实测数字） | ✅ |
+
+## P2 Agent 音色能力验证
+
+| # | 项 | 方式 | 结果 |
+|---|---|---|---|
+| 1 | 音色目录不限于两个 | voices_catalog.json + 本地导入任意 RVC 模型 | ✅ |
+| 2 | 自然语言需求解析 | 结构化 JSON/key:value 需求（自然语言→结构化由宿主 Agent 完成，SKILL.md 规则） | ✅ |
+| 3 | 搜索/导入/管理 | voices.py list/import(含 --verify torch 结构检查)/info/remove 实跑 | ✅ |
+| 4 | 本地优先 | recommend.py 本地导入音色排在前，实跑验证 | ✅ |
+| 5 | 不自动下载执行未知模型 | 代码审查：import 仅接受本地文件；下载仅限 manifest 白名单 | ✅ |
+| 6 | 手动导入+标签 | voices.py import 中文名/标签/音域/许可实测 | ✅ |
+| 7 | 音域分布推荐 | 实跑：p10/p50/p90 + 覆盖度计算（实测给出 −6 半音建议、覆盖 76%） | ✅ |
+| 8 | 15-30s 试听对比 | trial.py 双音色×pitch 真实 GPU 推理（真实歌曲 20 s） | ✅ |
+| 9 | 反馈调整 | trial 参数可调（pitch/protect/index-rate），流程由 SKILL.md 规定 | ✅（流程级） |
+| 10 | 有限重试 | pipeline/trial --retries（默认 2）+ fetch 内置重试 | ✅ |
+| 11 | JSON 输出 | doctor/install/recommend/trial/pipeline/voices 均支持 --json | ✅ |
+
+## P4 交付前重测矩阵
+
+| 测试 | 方式 | 结果 |
 |---|---|---|
-| 只混音/验收/移调（core） | 任意 x86_64 CPU，4 GB 内存 | Windows 11 ✅ |
-| 分离 + 换声（完整） | NVIDIA GPU ≥ 6 GB 显存（推荐 8 GB+）；CPU 可跑但慢 | RTX 5070 Ti Laptop 12 GB ✅ |
-| 磁盘 | 模型 1.6 GB + 每个音色 ~100 MB + 工程缓存 | ✅ |
+| ZIP 解压与完整性 | v2 zip 解压到全新目录，文件数校验 | ✅ |
+| 独立执行（脱离开发会话） | 解压副本：dry-run、doctor、CPU 混音、fetch 测试用系统 Python 3.14 | ✅ |
+| Python 依赖首次安装 | 包副本中 install.py deps --mode lite --torch cpu 全量真实安装 + doctor 复查 | ✅ |
+| 国内模型源下载与回退 | fetch 测试 1（真实 hf-mirror 下载 + SHA）；--prefer-mirror 顺序审查 | ✅ |
+| CPU 混音 | 全新 venv（仅 core 依赖）合成三轨 → mix → verify | ✅ |
+| 音色导入与推荐 | voices.py / recommend.py 实测 | ✅ |
+| 短片段翻唱（Lite，CPU 真实推理） | 合成 30 s 歌：demucs CPU 分离 + RVC CPU 换声 + 混音（禁用 CUDA） | ✅ |
+| 完整歌曲翻唱（Standard，GPU 真实推理） | 真实 263 s 歌曲 pipeline.py 全流程 + 五门验收 | ✅ |
+| 缺 GPU | CUDA_VISIBLE_DEVICES= 下 lite 真实推理（CPU 路径） | ✅ |
+| 缺模型 | 空 models/assets 环境 doctor → rc=2 且提示明确 | ✅ |
+| 断网 | fetch 首源不可达→回退/失败提示（测试 1）；plain 模式失败重试后报错并给出 guide | ✅ |
+| 损坏模型 | 篡改 config.json 后 doctor --hash 检出；install.py 自动删除重下路径 | ✅ |
+| 多音色 trial | 真实 GPU 双音色 20 s | ✅ |
 
-## 网络要求（仅首次安装）
+## 未验证项（如实标注）
 
-- PyPI 可达（可配 `--pip-mirror` 镜像：阿里/清华）；
-- 模型源四选一：huggingface.co、hf-mirror.com（国内镜像）、ModelScope、手动导入；
-- 完全离线机器：用 `install.py wheels` 在联网机打依赖 wheel 包 + 按 `models/README.md` 手动搬运模型。
-
-## 尚未解决的兼容性问题（如实列出）
-
-1. **全新机器从零安装未验证**：模型权重因许可与体积不随包分发，首次安装依赖网络与用户操作；本机测试使用的是本地已有权重。
-2. **Linux / macOS 未实测**：所有脚本按跨平台编写，但实测环境仅 Windows 11（PowerShell 与原生 Python）。
-3. **非 NVIDIA GPU 未实测**（AMD ROCm / Intel XPU 理论上 torch 支持，未验证）。
-4. **RVC 低音区破音**：音色模型（尤其可爱系女声）在低音区输出不稳定，属模型能力边界；缓解手段为提高 pitch 或轻降噪（0.3–0.5），无法根除。
-5. **"照谱重唱"不在范围内**：RVC 保留原唱的气息与节奏，只换音色；基于歌词的歌声合成（SVS）需另行引入引擎。
-6. **新版 transformers（5.x）与 Applio 兼容性未全验证**：本机 5.13 可用；如遇 `LlamaConfig` 位置参数报错，降级到 4.42.x（见 SKILL.md 异常处理）。
+1. **Linux / macOS 全链路**：未实测（开发机为 Windows）。脚本按跨平台编写（路径/venv 均已区分系统）。
+2. **全新机器从零安装到出成品**：本机模型为本地已有文件；学生机器上的完整"首次下载所有模型"流程未在本机重复执行（已尽量以真实网络下载小文件验证源可用性）。
+3. **demucs 权重的国内首次下载**：dl.fbaipublicfiles.com 为境外站点，本机此前已缓存；学生机首次下载的可用性未验证。已提供手动导入方案（separate_lite.py 头部说明）。
+4. **离线 wheels 的异地安装**：本机生成了 wheel 快照，但未在断网机器上重装（无第二台机器）。
+5. **非 NVIDIA GPU**（AMD/Intel）与 macOS MPS 加速未验证。
+6. **install.py models 对 1.7 GB 模型的全量下载**：未重复下载（SHA 已在 v1 会话实测匹配）；下载器行为已用小文件真实验证。

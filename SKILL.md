@@ -1,136 +1,110 @@
 ---
 name: ai-cover-skill
 description: >-
-  本地 AI 翻唱与音色推荐：把人声分离、音色换声（RVC）、移调、混音母带、技术验收串成一条
-  可复现的命令行流水线，并可按偏好推荐音色与 pitch。当用户要求"用 XX 音色翻唱某首歌"、
-  "AI 翻唱 / 人声换声 / 音色替换"、"推荐一个适合这首歌的音色"，或需要把以上能力搭到本地
-  环境时使用。要求宿主具备文件读写与终端执行权限；不要求任何云 API 或密钥。
+  本地 AI 翻唱与音色推荐（v2）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
+  支持 Lite/Standard/Pro 三种硬件模式、音色库管理、多音色试听对比、音域分布推荐。
+  当用户要求"用某音色翻唱某首歌""AI 翻唱/人声换声""推荐音色""试听比较多个音色"或搭建
+  本地翻唱环境时使用。目标环境默认中国大陆普通网络、可能没有独立显卡。纯本地运行，
+  不需要任何云 API Key。宿主只需文件读写与终端执行权限。
 ---
 
-# AI-Cover-Skill
+# AI-Cover-Skill v2
 
-本地 AI 翻唱与音色推荐技能。**所有代码随包分发（约 2 MB），模型权重一律不随包分发**：
-由本技能给出可信下载源与校验值，联网自动下载，离线机器按 `models/manifest.json` 手动导入。
+本地 AI 翻唱与音色推荐技能。**代码随包分发；模型权重一律不随包**——由技能给出国内可达的
+下载源、体积与 SHA-256，联网自动下载，离线机器按 `models/README.md` 手动导入。
 
-## 1. 何时使用（触发条件）
+## 1. 触发条件
 
-- 用户想"翻唱"某首歌、换一种音色唱同一首歌。
-- 用户给了歌曲文件并指定音色（例如"用大肥鱼的声音唱《宿敌》"）。
-- 用户问"有什么音色适合这首歌 / 我的声音"。
-- 用户要搭一套本地翻唱环境（分离→换声→混音→验收）。
+- 翻唱：用户提供歌曲文件 + 指定音色（如"用大肥鱼的声音唱《XX》"）。
+- 音色推荐：用户描述想要的声音（性别/风格/情绪/语言/音域），或问"什么音色适合这首歌"。
+- 试听比较：用户想先听 15–30 秒再决定。
+- 环境搭建：用户要求装好本地翻唱工具链。
 
-**不使用**：要求云端 TTS（本技能纯本地）、训练新音色、视频制作、发布作品。
+**不适用**：云端 TTS、训练新音色、视频制作、公开发布、SVS 照谱重唱。
 
-## 2. 能力总览
+## 2. 能力与工具
 
-```
-song.wav ──► separate.py vocals  ──► 人声/伴奏（MelBand Roformer, kim）
-          ──► separate.py karaoke ──► 主唱/和声（BS-Roformer karaoke）
-          ──► (denoise.py 可选) ──► rvc_convert.py ──► 目标音色人声（40 kHz）
-          ──► audio_post.py ──► 44.1 kHz 立体声对齐
-          ──► shift.py（非八度 pitch 时）──► mix_master.py ──► master.wav
-          ──► verify_mix.py ──► 五门验收（响度/真峰值/动态/立体声）
-```
-
-| 工具 | 作用 | 依赖组 |
+| 脚本 | 作用 | 依赖组 |
 |---|---|---|
-| `scripts/doctor.py` | 环境自检：OS/Python/GPU/依赖/模型 | 无 |
-| `scripts/install.py` | 装依赖、下模型、离线 wheel 快照、手动导入指南 | 无 |
-| `scripts/recommend.py` | 音色推荐 + pitch 建议 | core |
-| `scripts/separate.py` | 两级分离 | separation |
-| `scripts/rvc_convert.py` | RVC v1/v2 换声（任意 .pth/.index） | rvc |
-| `scripts/pipeline.py` | 一键全流程编排 | 全部 |
-| `scripts/mix_master.py` / `verify_mix.py` / `shift.py` | 混音母带 / 五门验收 / 移调 | core |
+| `doctor.py` | 自检：OS/Python/GPU/依赖/模型（--hash 全量校验） | 无 |
+| `install.py` | 建独立 venv、装依赖（三模式）、按需下模型、离线 wheels、连通检测、手动导入指南 | 无 |
+| `recommend.py` | 音色推荐（结构化需求 + 音域分布 pitch 建议） | core |
+| `voices.py` | 本地音色库：list/import/info/remove（只接受本地文件） | 无 |
+| `trial.py` | 多音色 15–30 秒试听对比，输出 JSON 报告 | 全部 |
+| `pipeline.py` | 一键整曲：分离→换声→移调→混音→验收（--json 报告） | 全部 |
+| `separate.py` / `separate_lite.py` | Standard 两级分离 / Lite demucs 分离 | separation / lite |
+| `rvc_convert.py` | RVC v1/v2 换声（任意 .pth/.index，SHA-256 溯源） | rvc |
+| `mix_master.py` / `verify_mix.py` / `shift.py` | 混音母带 / 五门验收 / 移调 | core |
 
-## 3. 环境与硬件要求
+## 3. 三种模式（按硬件选择）
 
-- 操作系统：Windows 10/11、Linux（x86_64）、macOS（Apple Silicon，仅 CPU 路线实测可行）。
-- Python 3.9+（推荐 3.11）。
-- 内存 ≥ 8 GB；**换声与分离推荐 NVIDIA GPU + CUDA 12.8 轮子**（torch 2.11+cu128），
-  纯 CPU 也能跑但慢（换声约实时 0.5-1 倍速）。
-- 磁盘：模型约 1.6 GB（kim 871 MB + karaoke 195 MB + contentvec 361 MB + rmvpe 173 MB）+ 音色每个约 100 MB。
-- 网络：首次安装需访问 PyPI（可配镜像）与模型源（huggingface.co / hf-mirror.com / ModelScope）。
+| 模式 | 适用 | 分离 | 下载量 | 实测耗时（参考） |
+|---|---|---|---|---|
+| **Lite** | 无独显、笔记本、片段 ≤90 s | demucs（CPU，自动下 ~80 MB 权重） | ~0.65 GB + 音色 | demucs CPU 30 s ≈ **62 s**（见 docs/MODES.md） |
+| **Standard** | 有 NVIDIA GPU、整曲 | kim + karaoke | ~1.7 GB + 音色 | kim 24 s + karaoke 60 s + 换声 14 s（266 s 歌曲，RTX 5070 Ti） |
+| **Pro** | Standard + 追求咬字/音质 | 同 Standard | 同 Standard | 额外 denoise 一次 ~1 分钟 |
 
-## 4. 快速开始（Agent 执行清单）
+选型规则：`doctor.py` 检测到 NVIDIA GPU → 建议 Standard；否则建议 Lite。
+换声在 CPU 上可跑但慢（约实时 0.1–0.3 倍速），片段越短越好。
 
-```bash
-# 1) 自检（只读，先跑它，按报告决定下一步）
-python scripts/doctor.py --json doctor_report.json
+## 4. Agent 执行决策规则（重要）
 
-# 2) 装依赖（按 doctor 结果选择组别；GPU 机器用 cu128，CPU 机器用 cpu）
-python scripts/install.py deps --group all --torch cu128 --pip-mirror https://mirrors.aliyun.com/pypi/simple/
+1. **先只读自检**：第一步永远跑 `python scripts/doctor.py --json`，不做任何写操作。
+2. **重大操作前必须征求用户同意**：安装依赖、下载大模型（>100 MB）、生成整曲、删除文件。
+   小操作（doctor、dry-run、recommend、voices list）无需确认。
+3. **先试听后整曲**：任何新音色/新参数组合，先跑 `trial.py`（15–30 秒），用户满意后再
+   `pipeline.py` 整曲；禁止跳过试听直接渲染整曲。
+4. **失败重试有限次**：pipeline/trial 的 `--retries`（默认 2）是唯一的重试机制；
+   重试耗尽仍失败就停下报告，禁止自行无限循环。
+5. **自然语言转结构化参数**：把用户的描述解析成 `recommend.py --requirements` 的 JSON
+   （gender/style/mood/lang/f0 范围），再执行；不要在命令行里堆砌模糊关键词。
+6. **音色安全**：只用 `models/assets/voices/` 里已有或用户手动导入（`voices.py import`）
+   的本地文件；**绝不**代用户从第三方链接自动下载音色权重并执行；外部搜索仅当宿主
+   确有联网搜索能力时进行，且只把链接呈现给用户确认。
+7. **结果必须 JSON 化**：`doctor/install/recommend/trial/pipeline/voices` 均支持
+   `--json`，把关键字段读进报告，不要只贴日志。
 
-# 3) 下模型（国内网络加 --prefer-mirror；失败会打印手动导入步骤）
-python scripts/install.py models --prefer-mirror
+## 5. 标准工作流
 
-# 4) 一键翻唱
-python scripts/pipeline.py --input 歌曲.wav --out-dir out/song1 --voice feiyu --pitch 7
+```
+① doctor.py --json                # 只读自检 → 决定模式
+② install.py deps --mode <模式>    # 建 .venv 并装依赖（征求同意）
+③ install.py models --mode <模式> --voice <id> --prefer-mirror   # 按需下模型（征求同意）
+④ recommend.py --requirements '{...}' --source 人声.wav --json   # 音色与 pitch 建议
+⑤ trial.py --input 歌.wav --start 60 --duration 20 --voices a,b --pitch 7 --json
+⑥ 用户试听 → 调整音色/pitch/参数 → 回到 ⑤
+⑦ pipeline.py --input 歌.wav --voice a --pitch 7 --mode <模式> --json report.json
+⑧ 交付 master.wav + report.json（五门验收 + SHA 溯源）
 ```
 
-`pipeline.py` 结束时输出 `out/song1/master.wav`（44.1 kHz 立体声，默认 −14 LUFS）与
-`master.verify.json`（五门验收）。产物还有 `rvc/cover_result.json`（模型与输入的 SHA-256 溯源）。
-
-### 4.1 音色推荐（可选前置步骤）
-
-```bash
-python scripts/recommend.py --gender female --style dark        # 按偏好筛选
-python scripts/recommend.py --source 人声.wav --gender female   # 分析音域，给出 pitch 建议
-```
-
-## 5. 各阶段细节
-
-### 5.1 分离
-```bash
-python scripts/separate.py vocals  --input song.wav --out-dir sep_out
-python scripts/separate.py karaoke --input sep_out/song/vocals.wav --out-dir kara_out
-```
-产物：`vocals.wav` + `instrumental.wav`（一级）；`Vocals.wav`（主唱）+ `instrumental.wav`（和声，二级）。
-只做两轨翻唱可跳过 karaoke（`pipeline.py --no-karaoke`）。
-
-### 5.2 换声
-```bash
-python scripts/rvc_convert.py --input lead.wav --voice feiyu --output-dir out/rvc --pitch 7
-```
-- `--pitch N`：男声源换女声音色常用 +7~+12；同性别音色通常 0。
-- `--protect`（0~0.5）越大辅音保留越好；`--index-rate`（0~1）控制音色贴合度。
-- 任意 RVC v2 模型：把 `.pth`/`.index` 放进 `models/assets/voices/<名字>/`，
-  或直接 `--model x.pth --index x.index`。
-- 模型检索参数建议：`--protect 0.5 --index-rate 0.5`。
-
-### 5.3 移调
-**非八度 pitch 必须同步移调**：`pitch % 12 != 0` 时 `pipeline.py` 会自动把伴奏与和声
-移相同半音数，保持调性一致（八度 0/±12 无需移伴奏）。
-
-### 5.4 混音与验收
-`mix_master.py --profile standard`（完整人声链/伴奏链/母带），`verify_mix.py` 检查：
-响度 −14 LUFS ±0.5、真峰值 ≤ −1 dBTP、crest ≥ 12 dB、立体声相关 0.20~0.95。
-**数值通过 ≠ 好听**，最终必须人工试听。
+`.venv` 说明：`install.py deps` 默认创建包内 `.venv`，不污染系统 Python；
+后续命令加 `--python .venv/Scripts/python.exe`（Windows）或
+`.venv/bin/python`（Linux/macOS），或直接用 `.venv` 里的解释器执行脚本。
 
 ## 6. 异常处理
 
-| 现象 | 原因与处理 |
+| 现象 | 处理 |
 |---|---|
-| `doctor.py` 报某依赖组 missing | 按提示 `install.py deps --group <组>`；装不上某包就换 `--pip-mirror`（清华/阿里） |
-| 模型下载失败 / 网络受限 | 重跑会自动续传；`--prefer-mirror` 走 hf-mirror.com；还不行用 `install.py guide` 手动导入，或找能联网的机器下好整个 `models/assets` 目录拷过来 |
-| `torch.cuda.is_available()` 为 False | GPU 是 Blackwell（sm_120）必须 cu128 轮子：`install.py deps --torch cu128`；老卡可用 cpu 模式 |
-| 分离报 `checkpoint missing` | 权重不在 `models/assets/`，路径见 doctor 输出 |
-| 换声输出有"沙沙/低音破音" | 模型低音区能力有限：提高 pitch（如 +7→+9/+12），或对 lead 加 `--denoise 0.4`（过强会糊辅音） |
-| 咬字糊 | ① 音源必须是原版录音（音箱外录/直播源会糊）；② `--denoise ≤ 0.4`；③ 混音 `--no-deesser` + 提 presence（`--p lead.presence_db=3.5`） |
-| 非八度 pitch 时成品"打架" | 检查 shift 步骤是否执行（pipeline 自动处理；手工操作时记得移伴奏） |
-| `--out-dir` 已存在 | pipeline/rvc_convert 拒绝覆盖，换新目录 |
-| 输入是 mp3 读不了 | 升级 libsndfile（soundfile ≥ 0.13 自带 1.2 支持 mp3），或先用 ffmpeg 转 wav |
+| doctor 报依赖组 missing | `install.py deps --mode ...`；pip 慢则已默认走阿里镜像，可再换 `--pip-mirror https://pypi.tuna.tsinghua.edu.cn/simple/` |
+| 模型下载失败 | fetch.py 自动多源回退+断点续传；`--prefer-mirror` 让 hf-mirror 优先；仍失败 → `install.py guide` 手动导入 |
+| 服务器不支持 Range | fetch.py 自动退回整文件流式下载 |
+| 已有模型校验不过 | install.py 会先 SHA-256 校验，损坏文件自动删除重下 |
+| torch CUDA 不可用 | 50 系等新卡必须 cu128 轮子（install 默认阿里 cu128 镜像）；无 GPU 用 `--mode lite` |
+| demucs 权重缺失 | 首次运行联网自动下（~80 MB）；离线机器手动放 `~/.cache/torch/hub/checkpoints/955717e8-8726e21a.th` |
+| 换声低音破音 | 提高 pitch（+7→+9/+12），或 `pipeline --mode pro`（默认 denoise 0.4） |
+| 咬字糊 | ① 音源用原版录音；② denoise ≤0.4；③ 混音 `--no-deesser` + `--p lead.presence_db=3.5` |
+| 非八度 pitch 成品打架 | pipeline 会自动同步移伴奏；手工操作时不要漏 shift.py |
+| 阶段失败 | 内置 --retries=2 自动重试，耗尽后退出并报告，不无限循环 |
+| transformers 5.x 报 LlamaConfig 位置参数 | 降级 `transformers==4.42.4`（见 locks） |
 
 ## 7. 边界与授权（必须告知用户）
 
-- 本包**不包含**任何模型权重、歌曲音频、API Key。权重需按 `models/manifest.json` 的来源与各自许可获取。
-- 音色权重许可不一：大肥鱼"自用不可商用"；若叶睦为非官方社区模型。词曲著作权属原作者。
-- 生成作品仅限个人学习/自用；发布需自行取得词曲与音色授权。
-- 本技能不提供：训练新音色、DRM 解密、音源抓取。
+- 本包不含模型权重、歌曲音频、API Key。权重下载见 `models/manifest.json`（版本、来源、SHA-256）。
+- 音色许可不一：大肥鱼"自用不可商用"；若叶睦为非官方社区模型；用户导入的音色由用户自行确认授权。
+- 词曲著作权属原作者；生成作品仅限个人学习自用，发布需自行取得授权。
+- 本技能不提供 DRM 解密、音源抓取、模型训练。
 
 ## 8. 验证状态
 
-- ✅ 已验证（开发机，Windows 11 + RTX 5070 Ti，Python 3.11）：doctor 自检、两级分离、
-  RVC 换声（大肥鱼/若叶睦）、移调、混音、五门验收、一键 pipeline（dry-run 与实跑）、
-  纯 CPU 混音/验收（tests/test_cpu.py，无 GPU、无模型依赖）。
-- ⚠️ 未验证：全新机器从零安装（无模型可随包分发，首次安装依赖网络）；Linux/macOS 原生
-  CUDA 路径；非 NVIDIA GPU。
+见 `VERIFICATION.md`（v2 实测矩阵：ZIP 完整性、全新 venv 安装、下载回退、CPU 混音、
+音色导入、短片段与整曲真实推理、异常场景；未验证项逐条标注，不以 dry-run 冒充推理测试）。

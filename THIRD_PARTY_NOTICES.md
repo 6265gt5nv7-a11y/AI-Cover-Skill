@@ -31,7 +31,9 @@
 
 numpy / scipy / soundfile / pyloudnorm / pedalboard / soxr / librosa / torch /
 torchaudio / faiss-cpu / transformers / torchcrepe / torchfcpe / omegaconf /
-ml_collections / beartype / rotary_embedding_torch 等，由用户经 pip 安装，各依其许可。
+ml_collections / beartype / rotary_embedding_torch / demucs（MIT，Meta，Lite 模式，
+htdemucs 权重自动下载自 dl.fbaipublicfiles.com）/ noisereduce（MIT）等，
+由用户经 pip 安装，各依其许可。
 
 ## 责任声明
 

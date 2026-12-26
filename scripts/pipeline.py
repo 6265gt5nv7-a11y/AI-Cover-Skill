@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""End-to-end AI cover pipeline: separate -> convert -> shift -> mix -> verify.
+"""End-to-end AI cover pipeline v2: separate -> convert -> shift -> mix -> verify.
 
-All stages are separate scripts under scripts/; this file only orchestrates them
-and writes a machine-readable report.json.
+Modes:
+  lite       CPU friendly, short clips, demucs separation, no karaoke split
+  standard   kim 2-stem + karaoke split (recommended for full songs, GPU)
+  pro        standard + default light denoise on the lead stem
 
 Usage:
     python pipeline.py --input song.wav --out-dir OUT --voice feiyu --pitch 7
-    python pipeline.py --input song.wav --out-dir OUT --model x.pth --index x.index --pitch 0
-    python pipeline.py --input song.wav --out-dir OUT --voice feiyu --pitch 7 --dry-run
+    python pipeline.py --input song.wav --out-dir OUT --voice feiyu --pitch 7 --mode lite
+    python pipeline.py --input song.wav --out-dir OUT --model x.pth --index x.index --pitch 0 --json OUT/report.json
 """
 from __future__ import annotations
 
@@ -15,45 +17,61 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _paths import SCRIPTS_DIR  # noqa: E402
 
 
-def run(cmd: list[str], dry: bool) -> None:
+def run(cmd: list[str], dry: bool, retries: int) -> float:
     print("  $ " + " ".join(str(c) for c in cmd))
     if dry:
-        return
-    r = subprocess.run(cmd)
-    if r.returncode != 0:
-        raise SystemExit("command failed (exit %d): %s" % (r.returncode, cmd[0]))
+        return 0.0
+    t0 = time.time()
+    for attempt in range(retries + 1):
+        r = subprocess.run(cmd)
+        if r.returncode == 0:
+            return time.time() - t0
+        print("  (attempt %d failed, exit %d)" % (attempt + 1, r.returncode))
+        if attempt < retries:
+            time.sleep(4 * (attempt + 1))
+    raise SystemExit("command failed after %d retries: %s" % (retries + 1, cmd[0]))
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", required=True, help="song with vocals; wav/flac/ogg/mp3")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--voice", default=None, help="voice id under models/assets/voices/")
     ap.add_argument("--model", default=None, help="explicit .pth (alternative to --voice)")
     ap.add_argument("--index", default=None, help="explicit .index")
+    ap.add_argument("--mode", default="standard", choices=["lite", "standard", "pro"])
     ap.add_argument("--pitch", type=int, default=0,
                     help="semitones; non-octave values shift the accompaniment by the same amount")
     ap.add_argument("--protect", type=float, default=0.5)
     ap.add_argument("--index-rate", type=float, default=0.5)
     ap.add_argument("--f0-method", default="rmvpe")
-    ap.add_argument("--denoise", type=float, default=0.0,
-                    help="0..1 noisereduce strength on the lead stem (0=off)")
-    ap.add_argument("--no-karaoke", action="store_true", help="skip lead/backing split")
+    ap.add_argument("--denoise", type=float, default=None,
+                    help="0..1 noisereduce strength; pro 模式默认 0.4")
+    ap.add_argument("--no-karaoke", action="store_true")
     ap.add_argument("--stems-dir", default=None,
                     help="reuse pre-separated stems: vocals.wav / instrumental.wav / Vocals.wav")
     ap.add_argument("--target-lufs", type=float, default=-14.0)
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--retries", type=int, default=2, help="每个阶段的失败重试次数（有限，防死循环）")
+    ap.add_argument("--json", default=None, help="机器可读报告输出路径")
     args = ap.parse_args()
 
     if not args.voice and not args.model:
         raise SystemExit("need --voice or --model")
+    if args.mode == "lite" and not args.stems_dir and args.pitch % 12 != 0:
+        print("提示: lite 模式片段较短，非八度 pitch 会移伴奏，属预期行为")
+
+    denoise = args.denoise
+    if denoise is None and args.mode == "pro":
+        denoise = 0.4
 
     py = args.python
     out = Path(args.out_dir).resolve()
@@ -64,6 +82,7 @@ def main() -> int:
     work.mkdir(parents=True, exist_ok=True)
 
     steps = []
+    timing = {}
 
     # 0) normalize input to 44.1k stereo float wav
     song = work / "song.wav"
@@ -75,13 +94,18 @@ def main() -> int:
         stems_src = Path(args.stems_dir)
         inst_src = stems_src / "instrumental.wav"
         voc_src = stems_src / "vocals.wav"
+    elif args.mode == "lite":
+        steps.append([py, "-B", str(SCRIPTS_DIR / "separate_lite.py"), "--input", str(song),
+                      "--out-dir", str(sep_dir), "--python", py, "--device", "cpu"])
+        inst_src = sep_dir / "htdemucs" / "song" / "no_vocals.wav"
+        voc_src = sep_dir / "htdemucs" / "song" / "vocals.wav"
     else:
         steps.append([py, "-B", str(SCRIPTS_DIR / "separate.py"), "vocals",
                       "--input", str(song), "--out-dir", str(sep_dir), "--python", py])
         inst_src = sep_dir / "song" / "instrumental.wav"
         voc_src = sep_dir / "song" / "vocals.wav"
 
-    if args.no_karaoke:
+    if args.mode == "lite" or args.no_karaoke:
         lead_src = voc_src
         harm_src = None
     else:
@@ -98,9 +122,9 @@ def main() -> int:
 
     # 2) optional denoise of the lead stem
     lead_prep = work / "lead_prep.wav"
-    if args.denoise and args.denoise > 0:
+    if denoise and denoise > 0:
         steps.append([py, "-B", str(SCRIPTS_DIR / "denoise.py"), "--in", str(lead_src),
-                      "--out", str(lead_prep), "--strength", str(args.denoise)])
+                      "--out", str(lead_prep), "--strength", str(denoise)])
         rvc_input = lead_prep
     else:
         rvc_input = lead_src
@@ -152,13 +176,33 @@ def main() -> int:
                   "--target-lufs", str(args.target_lufs), "--json", str(vjson)])
 
     for cmd in steps:
-        run(cmd, args.dry_run)
+        timing[str(cmd[2] if len(cmd) > 2 else cmd[1])] = run(cmd, args.dry_run, args.retries)
 
-    report = {"dry_run": args.dry_run, "out_dir": str(out),
+    report = {"skill_version": "2.0", "dry_run": args.dry_run, "out_dir": str(out),
+              "mode": args.mode,
               "params": {k: getattr(args, k) for k in
                          ("pitch", "protect", "index_rate", "f0_method", "denoise", "target_lufs")},
-              "stages": [str(c[2] if len(c) > 2 else c[1]) for c in steps]}
+              "stages": list(timing.keys()),
+              "stage_seconds": {k: round(v, 2) for k, v in timing.items()}}
+    if vjson.exists():
+        verify = json.loads(vjson.read_text(encoding="utf-8"))
+        report["master"] = str(master)
+        report["verification"] = {
+            "seconds": verify["target"]["seconds"],
+            "lufs": verify["target"]["lufs"],
+            "true_peak_db": verify["target"]["true_peak_db"],
+            "crest_db": verify["target"]["crest_db"],
+            "stereo_corr": verify["target"]["stereo_corr"],
+            "checks": {c["item"]: c["pass"] for c in verify["checks"]},
+        }
+    if (rvc_dir / "cover_result.json").exists():
+        rec = json.loads((rvc_dir / "cover_result.json").read_text(encoding="utf-8"))
+        report["conversion"] = {"model_sha256": rec.get("model_sha256"),
+                                "index_sha256": rec.get("index_sha256"),
+                                "input_sha256": rec.get("input_sha256")}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    if args.json:
+        Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\nDone. Master: %s" % master)
     return 0
 

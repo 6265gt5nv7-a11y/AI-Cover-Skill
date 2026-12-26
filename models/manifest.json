@@ -3,7 +3,7 @@
   "note": "本清单只记录下载源与校验值，不随包分发任何模型权重。",
   "models": [
     {
-      "id": "msst-vocals",
+      "id": "msst-vocals", "version": "MelBandRoformer (kim), MSST 模型映射条目", "required": true,
       "name": "MelBand Roformer (kim) - 人声/伴奏分离",
       "required_by": "分离第一步",
       "license": "权重由模型作者发布，仅限个人使用；见 Hugging Face 模型页许可说明。",
@@ -20,7 +20,7 @@
       ]
     },
     {
-      "id": "msst-karaoke", "optional": true,
+      "id": "msst-karaoke", "version": "bs_roformer_karaoke_frazer_becruily (becruily 仓库当前版)", "optional": true,
       "name": "BS-Roformer karaoke (Frazer/Becruily) - 主唱/和声分离",
       "required_by": "分离第二步（可选）",
       "license": "权重由模型作者发布，仅限个人使用。",
@@ -37,7 +37,7 @@
       ]
     },
     {
-      "id": "applio-contentvec",
+      "id": "applio-contentvec", "version": "ContentVec legacy-500 (Applio Resources, commit b81f9708)", "required": true,
       "name": "ContentVec 768 (旧 fairseq 格式) - RVC 内容特征提取",
       "required_by": "换声必装",
       "license": "MIT（ContentVec 项目）；权重文件见上游说明。",
@@ -63,7 +63,7 @@
       ]
     },
     {
-      "id": "applio-rmvpe",
+      "id": "applio-rmvpe", "version": "RMVPE 230917 (Applio Resources, commit b81f9708)", "required": true,
       "name": "RMVPE - RVC 音高提取",
       "required_by": "换声必装",
       "license": "MIT（RMVPE 项目）。",
@@ -80,7 +80,7 @@
       ]
     },
     {
-      "id": "voice-feiyu", "optional": true,
+      "id": "voice-feiyu", "version": "FeiyuVoice-RVC v1.0.0", "optional": true,
       "name": "大肥鱼（FeiyuVoice-RVC v1）",
       "required_by": "可选音色",
       "license": "作者声明：自用随意、不可商用。本包不分发该权重。",
@@ -106,7 +106,7 @@
       ]
     },
     {
-      "id": "voice-mutsumi", "optional": true,
+      "id": "voice-mutsumi", "version": "Wakaba Mutsumi RVC v2 40k", "optional": true,
       "name": "若叶睦（Wakaba Mutsumi RVC v2 40k）",
       "required_by": "可选音色",
       "license": "非官方社区训练产物，与角色/版权方无关；仅限个人使用。本包不分发该权重。",
@@ -133,4 +133,5 @@
     }
   ]
 }
+
 

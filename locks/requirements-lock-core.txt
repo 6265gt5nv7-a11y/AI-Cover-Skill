@@ -1,0 +1,9 @@
+# 由 _gen_locks.py 从实际运行环境提取（AI-Cover-Skill v2）
+# Core (CPU): mixing, mastering, verification, pitch shift.
+# Works without a GPU; install with:  python scripts/install.py deps --group core
+numpy==2.4.6
+scipy==1.17.1
+soundfile==0.14.0
+pyloudnorm==0.2.0
+pedalboard==0.9.26
+soxr==1.2.0

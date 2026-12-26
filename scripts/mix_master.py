@@ -29,8 +29,17 @@ import pyloudnorm as pyln
 import soundfile as sf
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, sosfiltfilt
+try:
+    from pedalboard import BrickwallLimiter  # pedalboard < 1.0
+except ImportError:  # pedalboard >= 1.0 renamed it to Limiter
+    from pedalboard import Limiter as _Limiter
+
+    def BrickwallLimiter(ceiling_db=0.0, release_ms=100.0, lookahead_ms=1.0,
+                         true_peak=False, **kwargs):
+        return _Limiter(threshold_db=ceiling_db, release_ms=release_ms,
+                        lookahead_ms=lookahead_ms, **kwargs)
+
 from pedalboard import (
-    BrickwallLimiter,
     Compressor,
     Gain,
     HighShelfFilter,

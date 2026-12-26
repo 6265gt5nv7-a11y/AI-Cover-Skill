@@ -1,0 +1,4 @@
+# Lite 模式附加依赖：demucs 轻量分离（CPU 短片段）。
+# demucs 的模型权重在首次运行时从 dl.fbaipublicfiles.com 自动下载（约 80 MB）。
+# torch/torchaudio 由 install.py 单独安装。
+demucs>=4.1

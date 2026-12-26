@@ -1,0 +1,14 @@
+# 由 _gen_locks.py 从实际运行环境提取（AI-Cover-Skill v2）
+# Source separation (MSST, bundled under third_party/msst). Requires torch/torchaudio
+# (install separately: scripts/install.py deps --torch cu128|cpu) and a CUDA-capable
+# NVIDIA GPU for reasonable speed (CPU works but is slow).
+librosa==0.11.0
+soundfile==0.14.0
+numpy==2.4.6
+einops==0.8.2
+omegaconf==2.4.0
+ml_collections==1.1.0
+beartype==0.23.1
+rotary_embedding_torch==0.9.1
+tqdm==4.68.4
+PyYAML==6.0.3

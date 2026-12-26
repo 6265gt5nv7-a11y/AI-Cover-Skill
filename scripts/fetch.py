@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Robust multi-source chunked downloader with resume, stall detection and optional
-SHA-256 verification. Pure standard library; no pip dependencies.
+"""Robust multi-source downloader with resume, stall detection, range probing,
+plain-download fallback (for servers without Range support) and SHA-256 gating.
 
 Usage:
     python fetch.py --url URL [--url MIRROR...] --out PATH [--sha256 HEX]
                     [--chunk-mb 16] [--workers 3]
 
-URLs are tried in order; each chunk retries up to 8 times before rotating to the
-next mirror. Interrupted runs resume automatically (`.chunks` directory).
+Behavior:
+  * The first URL that answers HEAD decides the expected size; every URL is a
+    candidate for the actual bytes.
+  * If a server supports HTTP Range, download proceeds in resumable chunks.
+  * If no server supports Range, the whole file is streamed by a single
+    connection (no resume, retried per URL).
+  * On SHA-256 mismatch the destination and its partial chunks are removed so a
+    rerun starts clean.
 """
 from __future__ import annotations
 
@@ -23,10 +29,28 @@ import urllib.request
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 
 
-def head_length(url: str) -> int:
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return int(r.headers["Content-Length"])
+def head_length(urls: list) -> tuple[str, int] | None:
+    """First URL whose HEAD succeeds provides the authoritative size."""
+    last = None
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                if r.headers.get("Content-Length"):
+                    return url, int(r.headers["Content-Length"])
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+    print("HEAD failed on every source (%s)" % last, file=sys.stderr)
+    return None
+
+
+def supports_range(url: str) -> bool:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status == 206
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def fetch_range(url: str, start: int, end: int, dest: str, chunk_bytes: int) -> None:
@@ -64,6 +88,36 @@ def fetch_range(url: str, start: int, end: int, dest: str, chunk_bytes: int) -> 
     os.replace(tmp, dest)
 
 
+def plain_download(urls: list, out: str, total: int | None, sha: str | None) -> int:
+    """Single-connection download for servers without Range support."""
+    for attempt in range(len(urls) * 3):
+        url = urls[attempt % len(urls)]
+        tmp = out + ".tmp"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+                got = 0
+                while True:
+                    block = r.read(1 << 20)
+                    if not block:
+                        break
+                    f.write(block)
+                    got += len(block)
+                    if total and got > total:
+                        raise IOError("oversized response %d > %d" % (got, total))
+            if total and got != total:
+                raise IOError("short read %d/%d" % (got, total))
+            if sha and sha256_file(tmp) != sha.lower():
+                raise IOError("SHA-256 mismatch (server returned wrong bytes)")
+            os.replace(tmp, out)
+            print("plain download done via %s" % url)
+            return 0
+        except Exception as exc:  # noqa: BLE001
+            print("plain attempt failed (%s): %s" % (url, exc), file=sys.stderr)
+            time.sleep(2)
+    return 2
+
+
 def sha256_file(path: str) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -78,17 +132,27 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--chunk-mb", type=int, default=16)
     ap.add_argument("--workers", type=int, default=3)
-    ap.add_argument("--sha256", default=None, help="optional expected hex digest")
+    ap.add_argument("--sha256", default=None)
     ap.add_argument("--retries", type=int, default=8)
     args = ap.parse_args()
 
     out = os.path.abspath(args.out)
-    if args.sha256 and os.path.exists(out) and sha256_file(out) == args.sha256.lower():
+    sha = args.sha256.lower() if args.sha256 else None
+
+    if sha and os.path.exists(out) and sha256_file(out) == sha:
         print("already verified: %s" % out)
         return 0
 
-    urls = args.url
-    total = head_length(urls[0])
+    head = head_length(args.url)
+    total = head[1] if head else None
+    if total is None:
+        # 大小都拿不到时，仍尝试按字节流直下
+        return plain_download(args.url, out, None, sha)
+
+    if not any(supports_range(u) for u in args.url):
+        print("no source supports Range; falling back to plain download")
+        return plain_download(args.url, out, total, sha)
+
     parts_dir = out + ".chunks"
     os.makedirs(parts_dir, exist_ok=True)
     step = args.chunk_mb << 20
@@ -114,7 +178,7 @@ def main() -> int:
             return True
         last = None
         for attempt in range(args.retries):
-            url = urls[min(attempt // 3, len(urls) - 1)]
+            url = args.url[min(attempt // 3, len(args.url) - 1)]
             before = os.path.getsize(dest + ".tmp") if os.path.exists(dest + ".tmp") else 0
             try:
                 fetch_range(url, s, e, dest, 1 << 20)
@@ -153,10 +217,15 @@ def main() -> int:
     if size != total:
         print("size mismatch %d/%d" % (size, total), file=sys.stderr)
         return 3
-    if args.sha256:
+    if sha:
         actual = sha256_file(out)
-        if actual != args.sha256.lower():
-            print("SHA-256 mismatch\n expected %s\n actual   %s" % (args.sha256.lower(), actual), file=sys.stderr)
+        if actual != sha.lower():
+            print("SHA-256 mismatch\n expected %s\n actual   %s" % (sha.lower(), actual), file=sys.stderr)
+            # 清理损坏产物，保证重跑从头开始
+            os.remove(out)
+            import shutil
+            if os.path.isdir(parts_dir):
+                shutil.rmtree(parts_dir)
             return 4
         print("SHA-256 verified")
     for i in range(len(ranges)):

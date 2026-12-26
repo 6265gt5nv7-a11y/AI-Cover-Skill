@@ -1,0 +1,16 @@
+# 由 _gen_locks.py 从实际运行环境提取（AI-Cover-Skill v2）
+# RVC voice conversion (bundled Applio runtime under third_party/applio).
+# Requires torch/torchaudio (install separately). CPU works but is slow;
+# an NVIDIA GPU with CUDA 12.8+ wheels is strongly recommended.
+faiss-cpu==1.14.3
+torchcrepe==0.0.24
+torchfcpe==0.0.4
+transformers==5.13.1
+soundfile==0.14.0
+librosa==0.11.0
+scipy==1.17.1
+soxr==1.1.0
+einops==0.8.2
+click==8.1.8
+tqdm==4.68.4
+numpy==2.4.6
