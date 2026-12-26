@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import http.server
+import json
 import os
 import socketserver
 import subprocess
@@ -94,6 +95,21 @@ def main() -> int:
              "--url", "https://nonexistent1.invalid/x", "--url", "https://nonexistent2.invalid/y"])
     ok = r != 0 and not dst4.exists()
     print("all-dead failure:", "PASS" if ok else "FAIL")
+    rc |= 0 if ok else 1
+
+    print("\n== 5) manifest: demucs 国内镜像已登记且字段完整 ==")
+    manifest = json.loads((PKG / "models" / "manifest.json").read_text(encoding="utf-8-sig"))
+    entry = [e for e in manifest["models"] if e["id"] == "demucs-htdemucs"][0]
+    f = entry["files"][0]
+    urls = [s["url"] for s in f["sources"]]
+    has_mirror = any("hf-mirror.com" in u for u in urls)
+    has_hf = any("huggingface.co" in u for u in urls)
+    has_meta = any("dl.fbaipublicfiles.com" in u for u in urls)
+    ok = (f["size_bytes"] == 84141911
+          and f["sha256"] == "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
+          and has_mirror and has_hf and has_meta)
+    print("manifest demucs:", "PASS" if ok else "FAIL",
+          "(mirror=%s, hf=%s, official=%s)" % (has_mirror, has_hf, has_meta))
     rc |= 0 if ok else 1
 
     print("\nfetch tests:", "ALL PASS" if rc == 0 else "FAILED")

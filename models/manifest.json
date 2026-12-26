@@ -92,7 +92,9 @@
           "size_bytes": 84141911,
           "sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
           "sources": [
-            {"url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th", "note": "官方（境外站点，国内可能慢/失败；手动导入方法见 models/README.md）"}
+            {"url": "https://hf-mirror.com/anchor-flux/demucs-htdemucs/resolve/main/htdemucs.th", "note": "国内 hf-mirror 镜像（实测下载 38s，SHA-256 与官方一致；仓库声明 MIT）"},
+            {"url": "https://huggingface.co/anchor-flux/demucs-htdemucs/resolve/main/htdemucs.th", "note": "Hugging Face 镜像仓库（MIT）"},
+            {"url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th", "note": "Meta 官方原始源（境外站点，中国大陆常不可达）"}
           ]
         }
       ]

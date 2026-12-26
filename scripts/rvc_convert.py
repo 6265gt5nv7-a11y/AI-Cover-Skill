@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import APPLIO_DIR, models_dir, manifest  # noqa: E402
+from _paths import APPLIO_DIR, models_dir, manifest, selftest_exit  # noqa: E402
 
 DEFAULT_SETTINGS = {
     "model_author": None,
@@ -101,6 +101,8 @@ def main() -> int:
     ap.add_argument("--precision", default="fp16", choices=["fp16", "float32"])
     args = ap.parse_args()
 
+    if selftest_exit(args, "rvc_convert.py"):
+        return 0
     model, index = resolve_voice_files(args.voice, args.model, args.index)
     ensure_runtime_assets()
     src = args.input.resolve(strict=True)

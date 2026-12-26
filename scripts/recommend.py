@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import models_dir  # noqa: E402
+from _paths import models_dir, selftest_exit  # noqa: E402
 
 CATALOG = Path(__file__).resolve().parent / "voices_catalog.json"
 LOCAL_VOICES = models_dir() / "voices"
@@ -176,6 +176,8 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="把报告写入该路径（JSON）")
     args = ap.parse_args()
 
+    if selftest_exit(args, "recommend.py"):
+        return 0
     req: dict = {}
     if args.requirements:
         text = args.requirements

@@ -2,6 +2,10 @@
 """Normalize any readable audio (wav/flac/ogg/mp3 via libsndfile) to 44.1 kHz stereo float WAV."""
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 
 SR = 44100
@@ -12,6 +16,8 @@ def main() -> int:
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", dest="dst", required=True)
     args = ap.parse_args()
+    if selftest_exit(args, "audio_prepare.py"):
+        return 0
     import numpy as np
     import soundfile as sf
     import soxr

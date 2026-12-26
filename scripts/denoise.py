@@ -9,6 +9,10 @@ rasp. Mild values (0.3-0.5) help clarity; strong values (>=0.8) eat consonants.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 
 
@@ -21,6 +25,8 @@ def main() -> int:
     ap.add_argument("--out", dest="dst", required=True)
     ap.add_argument("--strength", type=float, default=0.5)
     args = ap.parse_args()
+    if selftest_exit(args, "denoise.py"):
+        return 0
     import numpy as np
     import soundfile as sf
 

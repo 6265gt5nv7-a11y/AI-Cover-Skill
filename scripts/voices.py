@@ -7,29 +7,41 @@ Voices live in models/assets/voices/<id>/:
   <id>/voice.json         metadata: name, tags, lang, gender, style, mood,
                           f0 range, license, source, imported_at
 
-Security rule (also in SKILL.md): only local files are imported. This tool never
-downloads or executes third-party models on its own.
+Import safety (v2.2):
+  * Safe verification is ALWAYS performed before anything is added to the voice
+    library: torch.load(..., weights_only=True) from the ORIGINAL file.
+  * Verification must succeed AND show an RVC-like checkpoint structure
+    (known keys); otherwise the import fails with a non-zero exit code and
+    nothing is written to the voice library. No fallback to weights_only=False.
+  * Files are COPIED (never hard-linked), then re-hashed to prove the copy is
+    identical, so later edits to the source file cannot silently change an
+    already-verified model.
+  * Files are staged in a temporary directory and renamed into place atomically.
 
 Usage:
-    python voices.py list [--json]
+    python voices.py list [--json PATH]
     python voices.py import --pth X.pth --index X.index --name 我的音色 \
         --gender female --lang zh --style warm --tags 温柔,御姐 --license 自用
-    python voices.py import --pth X.pth --name 无名 --license 自用   # index 可省略
     python voices.py info <id>
     python voices.py remove <id> [--yes]
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import models_dir  # noqa: E402
+from _paths import models_dir, selftest_exit  # noqa: E402
 
 VOICES_DIR = models_dir() / "voices"
+
+RVC_KEYS = ("weight", "model", "params", "state_dict", "config", "sr", "f0", "version")
 
 
 def slugify(name: str) -> str:
@@ -57,7 +69,7 @@ def scan() -> list:
     if not VOICES_DIR.is_dir():
         return out
     for d in sorted(VOICES_DIR.iterdir()):
-        if not d.is_dir():
+        if not d.is_dir() or d.name.startswith("."):
             continue
         pths = sorted(d.glob("*.pth"))
         if not pths:
@@ -67,6 +79,26 @@ def scan() -> list:
         meta["files"] = [f.name for f in sorted(d.iterdir()) if f.is_file()]
         out.append(meta)
     return out
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(8 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def safe_verify(path: Path) -> dict:
+    """Safe-load with weights_only=True. Raises RuntimeError on any failure."""
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("需要 PyTorch 才能进行安全校验（请先安装依赖：install.py deps）") from exc
+    ckpt = torch.load(str(path), map_location="cpu", weights_only=True)
+    if not isinstance(ckpt, dict) or not any(k in ckpt for k in RVC_KEYS):
+        raise RuntimeError("安全加载成功但未识别 RVC 字段（%s），拒绝导入" % ", ".join(RVC_KEYS))
+    return {"fields": [k for k in RVC_KEYS if k in ckpt]}
 
 
 def cmd_list(args) -> int:
@@ -97,50 +129,53 @@ def cmd_import(args) -> int:
     if index and not index.is_file():
         raise SystemExit("index 不存在: %s" % index)
 
-    vdir = VOICES_DIR / slugify(args.name)
-    vdir.mkdir(parents=True, exist_ok=False)
-
-    meta = {
-        "name": args.name,
-        "gender": args.gender,
-        "lang": [x.strip() for x in (args.lang or "").split(",") if x.strip()],
-        "style": [x.strip() for x in (args.style or "").split(",") if x.strip()],
-        "mood": [x.strip() for x in (args.mood or "").split(",") if x.strip()],
-        "tags": [x.strip() for x in (args.tags or "").split(",") if x.strip()],
-        "typical_f0_hz": [float(x) for x in args.f0.split(",")] if args.f0 else None,
-        "license": args.license or "",
-        "source": "manual-import",
-        "imported_from": str(pth),
-    }
+    # ---- 1) 先安全校验（在原文件上，weights_only=True；失败即拒绝，不写任何东西）----
     try:
-        os_link = __import__("os").link
-        os_link(pth, vdir / pth.name)
-    except OSError:
-        shutil.copy2(pth, vdir / pth.name)
-    if index:
-        try:
-            __import__("os").link(index, vdir / index.name)
-        except OSError:
-            shutil.copy2(index, vdir / index.name)
-    (vdir / "voice.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
-                                     encoding="utf-8")
+        info = safe_verify(pth)
+    except Exception as exc:  # noqa: BLE001
+        print("安全校验失败，拒绝导入（不会自动执行不可信模型，也不会降级加载）: %s" % exc,
+              file=sys.stderr)
+        return 2
+    print("模型结构检查: OK（识别到 RVC 字段 %s）" % ", ".join(info["fields"]))
 
-    if args.verify:
-        # 安全加载：weights_only=True；失败绝不回退到可执行任意代码的旧加载方式。
-        try:
-            import torch
-            ckpt = torch.load(str(vdir / pth.name), map_location="cpu", weights_only=True)
-            known = ("weight", "model", "params", "state_dict", "config", "sr", "f0", "version")
-            if isinstance(ckpt, dict) and any(k in ckpt for k in known):
-                print("模型结构检查: OK（识别到 RVC 字段 %s）" %
-                      ", ".join(k for k in known if k in ckpt))
-            else:
-                print("模型结构检查: 未识别常见 RVC 字段（导入仍保留，运行时如失败请更换模型）")
-        except Exception as exc:  # noqa: BLE001
-            print("安全校验失败（不会自动执行不可信模型）: %s" % exc)
-            print("请在确认该模型来源可信后，再手动运行推理。")
+    source_sha = sha256_file(pth)
+    VOICES_DIR.mkdir(parents=True, exist_ok=True)
+    slug = slugify(args.name)
+    final_dir = VOICES_DIR / slug
+    stage_dir = Path(tempfile.mkdtemp(prefix=".import_", dir=str(VOICES_DIR)))
+    try:
+        # ---- 2) 复制（绝不硬链接），复制后复核哈希一致 ----
+        dst_pth = stage_dir / pth.name
+        shutil.copy2(pth, dst_pth)
+        if sha256_file(dst_pth) != source_sha:
+            raise RuntimeError("复制后校验不一致（源文件在导入期间被修改？）")
+        if index:
+            shutil.copy2(index, stage_dir / index.name)
 
-    print("已导入音色: id=%s（%s）" % (vdir.name, vdir))
+        meta = {
+            "name": args.name,
+            "gender": args.gender,
+            "lang": [x.strip() for x in (args.lang or "").split(",") if x.strip()],
+            "style": [x.strip() for x in (args.style or "").split(",") if x.strip()],
+            "mood": [x.strip() for x in (args.mood or "").split(",") if x.strip()],
+            "tags": [x.strip() for x in (args.tags or "").split(",") if x.strip()],
+            "typical_f0_hz": [float(x) for x in args.f0.split(",")] if args.f0 else None,
+            "license": args.license or "",
+            "source": "manual-import",
+            "imported_from": str(pth),
+            "model_sha256": source_sha,
+            "verified": "weights_only=True",
+        }
+        (stage_dir / "voice.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
+                                              encoding="utf-8")
+        # ---- 3) 原子落位 ----
+        os.replace(stage_dir, final_dir)
+    except Exception as exc:  # noqa: BLE001
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        print("导入失败（未在音色库留下任何文件）: %s" % exc, file=sys.stderr)
+        return 2
+
+    print("已导入音色: id=%s（%s）" % (final_dir.name, final_dir))
     print(json.dumps(meta, ensure_ascii=False, indent=2))
     return 0
 
@@ -188,8 +223,8 @@ def main() -> int:
     p.add_argument("--mood", default="")
     p.add_argument("--tags", default="")
     p.add_argument("--f0", default=None, help="舒适音域 Hz，如 180,360")
-    p.add_argument("--license", default="", help="授权说明，必填，例如：自用/作者授权")
-    p.add_argument("--verify", action="store_true", help="torch 加载校验（需要已装 torch）")
+    p.add_argument("--license", default="", help="授权说明，例如：自用/作者授权")
+    p.add_argument("--verify", action="store_true", help=argparse.SUPPRESS)  # 兼容旧命令；校验已默认开启
     p.set_defaults(fn=cmd_import)
 
     p = sub.add_parser("info")
@@ -202,6 +237,8 @@ def main() -> int:
     p.set_defaults(fn=cmd_remove)
 
     args = ap.parse_args()
+    if selftest_exit(args, "voices.py"):
+        return 0
     return args.fn(args)
 
 

@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import MSST_DIR, models_dir, SCRIPTS_DIR  # noqa: E402
+from _paths import MSST_DIR, models_dir, SCRIPTS_DIR, selftest_exit  # noqa: E402
 
 STAGES = {
     "vocals": {
@@ -44,6 +44,8 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
+    if selftest_exit(args, "separate.py"):
+        return 0
     spec = STAGES[args.stage]
     ckpt = models_dir() / spec["ckpt"]
     if not ckpt.is_file():

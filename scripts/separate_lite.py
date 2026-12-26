@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import models_dir  # noqa: E402
+from _paths import models_dir, selftest_exit  # noqa: E402
 
 WEIGHT = "955717e8-8726e21a.th"
 WEIGHT_SIZE = 84_141_911
@@ -68,6 +68,8 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
+    if selftest_exit(args, "separate_lite.py"):
+        return 0
     ensure_weight(args.python)
     cmd = [args.python, "-m", "demucs", "--two-stems=vocals",
            "-n", args.model, "-o", str(args.out_dir)]

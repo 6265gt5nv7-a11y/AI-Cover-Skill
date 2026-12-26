@@ -9,6 +9,10 @@ Usage: python make_test_song.py --out test_song.wav [--seconds 30]
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "scripts"))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 
 
@@ -25,6 +29,8 @@ def main() -> int:
     ap.add_argument("--out", default="test_song.wav")
     ap.add_argument("--seconds", type=float, default=30.0)
     args = ap.parse_args()
+    if selftest_exit(args, "make_test_song.py"):
+        return 0
     import numpy as np
     import soundfile as sf
 

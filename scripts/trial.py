@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import SCRIPTS_DIR, resolve_mode  # noqa: E402
+from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
 SR = 44100
 
@@ -58,6 +58,8 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="把报告写入该路径（JSON）")
     args = ap.parse_args()
 
+    if selftest_exit(args, "trial.py"):
+        return 0
     args.mode = resolve_mode(args.mode)
 
     if not 15 <= args.duration <= 30:

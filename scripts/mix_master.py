@@ -18,6 +18,10 @@
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 import json
 import os
@@ -545,6 +549,8 @@ def main():
     ap.add_argument("--set", action="append", metavar="KEY=PATH",
                     help="覆盖输入轨路径，如 inst=D:\\x.wav")
     args = ap.parse_args()
+    if selftest_exit(args, "mix_master.py"):
+        return 0
     run(args)
 
 

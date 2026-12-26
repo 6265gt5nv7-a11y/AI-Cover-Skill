@@ -1,5 +1,47 @@
 # 变更记录
 
+## v2.2 Final（2026-12）— 最后一次交付修复
+
+### 1. 音色导入安全（voices.py）
+- 导入流程改为「先校验、后入库」：默认用 weights_only=True 安全加载原文件并检查 RVC 字段；
+  失败返回退出码 2、不创建音色目录、不留暂存目录；绝不降级 weights_only=False。
+- 导入文件一律复制（不再硬链接），复制后复核 SHA-256；暂存目录原子改名落位。
+- 元数据记录 model_sha256 与 verified="weights_only=True"。
+- tests/test_safe_load.py 重写：断言退出码、音色目录不存在、无暂存残留、未进入推荐列表；
+  正常模型断言目录存在、进入推荐、为副本（非硬链接）、元数据已记录校验。
+
+### 2. 文档测试（test_docs.py）
+- 改为保留原始参数的真实 argparse 校验：通过 AI_COVER_SELFTEST=1（脚本解析完参数即打印
+  namespace 并以 0 退出，无副作用），覆盖代码块、行内代码与反斜杠续行；共检查 13 条唯一命令。
+- 修正 START_HERE 中"doctor 支持 --mode auto"的错误描述（doctor 实际用 --scope）。
+- 所有 CLI 脚本加入 selftest 早退钩子；重依赖仍保持延迟导入，裸 Python 也可校验 --help。
+
+### 3. GPU 自动判断（_paths.py / doctor.py）
+- 拆分为 physical_nvidia_gpu()（硬件）与 torch_cuda_available()（当前解释器）。
+- 安装阶段（deps/models/wheels）用物理 GPU 决定 CPU/cu128；推理阶段（pipeline/trial）用
+  torch.cuda.is_available() 决定 lite/standard；doctor 同时打印两种建议。
+- 新增 tests/test_gpu_detect.py：覆盖"有 NVIDIA GPU 但装的是 CPU 版 PyTorch"的场景。
+
+### 4. 离线安装说明
+- `install.py wheels` 默认 `--torch auto`：按模式/硬件解析（lite→cpu，standard/pro→cu128）。
+- START_HERE/README 中的离线命令改为实测过的完整命令（含 --platform/--python-version/--out
+  与 offline-install --wheels ... --mode lite）。
+
+### 5. Demucs 首次下载
+- 新增经实测的国内镜像来源：hf-mirror.com/anchor-flux/demucs-htdemucs/htdemucs.th
+  （84,141,911 字节；下载 38.4s；SHA-256 与官方一致；仓库标注 license: mit）。
+- manifest 中 demucs 按 hf-mirror → Hugging Face → Meta 官方排序；未编造镜像。
+- 随包分发评估：MIT 许可允许，但权重 84 MB 且课程平台大小限制未知，维持不随包；
+  ZIP 仍不含任何权重（见 VERIFICATION）。
+
+### 6. 测试与文档
+- 全量测试 7 个脚本：test_cpu、test_pipeline_dryrun、test_fetch、test_docs、
+  test_limiter_compat、test_safe_load、test_gpu_detect。
+- 真实人声短片段：CC-BY 4.0 素材（snowflake《Happy Holidays ccMixter!》（ccMixter，Attribution 4.0））
+  20 秒片段在全新 CPU venv 上完成 Lite 翻唱（−14.02 LUFS，−1.05 dBTP）。
+- 重新执行打包、解压一致性、干净目录/无缓存首次流程检查；VERIFICATION.md 按
+  【真实运行】【模拟】【历史记录】【未验证】四类如实标注。
+
 ## v2.1（2026-12）— 最终交付修复
 
 ### 一、审查问题修复

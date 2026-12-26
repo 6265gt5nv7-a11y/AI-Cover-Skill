@@ -1,8 +1,8 @@
-# START_HERE（给没参与开发的同学，1 分钟上手）
+﻿# START_HERE（给没参与开发的同学，1 分钟上手）
 
 ## 1. 怎么解压
 
-右键 `AI-Cover-Skill-v2.1.zip` → 全部解压。得到一个 `AI-Cover-Skill` 文件夹，里面就是整个技能包。
+右键 `AI-Cover-Skill-v2.2-Final.zip` → 全部解压。得到一个 `AI-Cover-Skill` 文件夹，里面就是整个技能包。
 **不要**在网盘/聊天窗口里直接"预览"，先解压到本地磁盘。
 
 ## 2. 怎么在 Agent 里打开
@@ -24,7 +24,7 @@
 |---|---|---|
 | 没有独立显卡（大部分笔记本/办公机） | **Lite** | CPU 跑，建议翻唱片段 ≤90 秒 |
 | 有 NVIDIA 显卡（GTX 16 系及以上） | Standard | 整曲，质量最好 |
-| 拿不准 | 让 doctor 建议 | `--mode auto` 会自动选 |
+| 拿不准 | 先跑 doctor | doctor 用 `--scope` 指定任务范围（core/separation/rvc/lite/all）；各执行脚本默认 `--mode auto` 自动选 |
 
 ## 5. 大约要下载多少
 
@@ -37,10 +37,10 @@
 
 1. 依赖（pip）下不动：`install.py deps` 已默认走阿里云镜像，仍不行换清华镜像
    （见 QUICKSTART_CN.md）。
-2. 模型下不动：`install.py models --prefer-mirror` 走 hf-mirror 国内镜像；还不行就
+2. 模型下不动：`install.py models --prefer-mirror` 走 hf-mirror 国内镜像（demucs 权重也已改用 hf-mirror 国内源）；还不行就
    按 `models/README.md` 的"方式 B"在手机/别的电脑上下载后**手动放进** `models/assets/`。
-3. 想完全离线：在有网的机器上执行 `install.py wheels --mode lite` 打依赖 wheel 包，
-   连同 `models/assets/` 一起拷到目标机，再 `install.py offline-install --wheels wheels`。
+3. 想完全离线：在有网的机器上执行 `python scripts/install.py wheels --mode lite --platform win_amd64 --python-version 311 --out wheels` 打依赖 wheel 包（lite 模式自动打包 CPU 版 torch），
+   连同 `models/assets/` 一起拷到目标机，再执行 `python scripts/install.py offline-install --wheels wheels --mode lite`。
    （注意：本 ZIP 本身不含模型与依赖，**不是完全离线包**。）
 
 ## 其他
@@ -48,3 +48,4 @@
 - 没有歌曲素材：`python tools/make_test_song.py --out test_song.wav`（合成测试歌，CC0）。
 - 模型文件说明、许可与 SHA-256：`models/manifest.json`；第三方许可：`THIRD_PARTY_NOTICES.md`。
 - 不需要任何 API Key；生成物仅供个人学习自用。
+

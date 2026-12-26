@@ -17,6 +17,10 @@ Behavior:
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 import concurrent.futures as cf
 import hashlib
@@ -136,6 +140,8 @@ def main() -> int:
     ap.add_argument("--retries", type=int, default=8)
     args = ap.parse_args()
 
+    if selftest_exit(args, "fetch.py"):
+        return 0
     out = os.path.abspath(args.out)
     sha = args.sha256.lower() if args.sha256 else None
 

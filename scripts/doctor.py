@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Environment and dependency doctor for AI-Cover-Skill v2.
 
 Checks: OS / architecture, Python version, GPU, dependency groups, bundled code,
@@ -29,7 +29,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import models_dir, manifest, MSST_DIR, APPLIO_DIR, venv_python_path  # noqa: E402
+from _paths import (models_dir, manifest, MSST_DIR, APPLIO_DIR, venv_python_path,
+                    selftest_exit, physical_nvidia_gpu, torch_cuda_available)  # noqa: E402
 
 GROUPS = {
     "core": {
@@ -79,22 +80,30 @@ def has_module(name: str) -> bool:
 
 
 def gpu_info() -> dict:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
-                              "--format=csv,noheader"],
-                             capture_output=True, text=True, timeout=15)
-        if out.returncode == 0 and out.stdout.strip():
-            return {"kind": "nvidia", "details": out.stdout.strip().splitlines()[0]}
-    except Exception:  # noqa: BLE001
-        pass
-    if has_module("torch"):
+    """Physical GPU (hardware) and CUDA availability (this interpreter) are separate."""
+    physical = physical_nvidia_gpu()
+    cuda = torch_cuda_available()
+    details = "no NVIDIA GPU detected"
+    kind = "none"
+    if physical:
         try:
-            import torch
-            if torch.cuda.is_available():
-                return {"kind": "torch", "details": "cuda available: %s" % torch.cuda.get_device_name(0)}
+            out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
+                                  "--format=csv,noheader"],
+                                 capture_output=True, text=True, timeout=15)
+            if out.returncode == 0 and out.stdout.strip():
+                details = out.stdout.strip().splitlines()[0]
         except Exception:  # noqa: BLE001
             pass
-    return {"kind": "none", "details": "no NVIDIA GPU detected"}
+        kind = "nvidia"
+    if cuda:
+        if has_module("torch"):
+            try:
+                import torch
+                details = "cuda available: %s" % torch.cuda.get_device_name(0)
+            except Exception:  # noqa: BLE001
+                pass
+        kind = "torch"
+    return {"kind": kind, "details": details, "physical_nvidia": physical, "torch_cuda": cuda}
 
 
 def sha256_file(path: Path) -> str:
@@ -132,12 +141,17 @@ def check_models(verify_hash: bool) -> dict:
 
 
 def recommend_mode(gpu: dict, models: dict) -> str:
-    has_gpu = gpu["kind"] in ("nvidia", "torch")
-    if not has_gpu:
+    """Inference-phase suggestion: depends on THIS interpreter's CUDA availability."""
+    if not gpu.get("torch_cuda"):
         return "lite"
     if not models.get("msst-karaoke", {}).get("ok"):
         return "lite"
     return "standard"
+
+
+def install_backend(gpu: dict) -> str:
+    """Install-phase suggestion: depends on the physical GPU (hardware)."""
+    return "standard / cu128" if gpu.get("physical_nvidia") else "lite / cpu"
 
 
 def main() -> int:
@@ -147,8 +161,10 @@ def main() -> int:
     ap.add_argument("--hash", action="store_true", help="对存在的模型做全量 SHA-256 校验（慢）")
     args = ap.parse_args()
 
+    if selftest_exit(args, "doctor.py"):
+        return 0
     report = {
-        "skill_version": "2.0",
+        "skill_version": "2.2",
         "os": platform.system(),
         "arch": platform.machine(),
         "python": platform.python_version(),
@@ -200,6 +216,8 @@ def main() -> int:
     print("OS: %s %s | Python %s%s" % (report["os"], report["arch"], report["python"],
                                        " (>=3.9 OK)" if report["python_ok"] else " (need >=3.9)"))
     print("GPU: %s" % report["gpu"]["details"])
+    print("物理 NVIDIA GPU: %s | 当前解释器 CUDA 可用: %s" % (
+        report["gpu"]["physical_nvidia"], report["gpu"]["torch_cuda"]))
     print("ffmpeg: %s" % (report["ffmpeg"] or "not found (optional)"))
     print("bundled: MSST=%s Applio=%s" % (report["bundled"]["msst_inference"],
                                           report["bundled"]["applio_core"]))
@@ -213,7 +231,8 @@ def main() -> int:
         present = sum(1 for f in m["files"] if f["present"])
         print("[%s] %d/%d files | %s" % (mid, present, len(m["files"]),
                                          "OK" if m["ok"] else "MISSING"))
-    print("建议模式: %s" % recommend_mode(report["gpu"], report["models"]))
+    print("建议模式（推理，基于当前解释器 CUDA）: %s" % recommend_mode(report["gpu"], report["models"]))
+    print("安装后端建议（基于物理 GPU）: %s" % install_backend(report["gpu"]))
     vp = venv_python_path()
     if vp and os.path.abspath(sys.executable) != os.path.abspath(vp):
         print("提示: 包内 .venv 已存在，建议用它执行脚本:\n  %s" % vp)
@@ -237,3 +256,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -1,4 +1,4 @@
-# 三种模式：下载量 / 内存 / 显存 / 实测耗时
+﻿# 三种模式：下载量 / 内存 / 显存 / 实测耗时（v2.2）
 
 > 实测环境：Windows 11，CPU 见下，GPU 为 RTX 5070 Ti Laptop（12 GB，torch 2.11+cu128）。
 > 换声素材：266 秒整曲或 30 秒片段。耗时是"参考值"，随 CPU 型号与磁盘差异明显。
@@ -18,7 +18,7 @@
   + rmvpe 173 MB）+ 音色 ~0.1 GB。
 
 > 本 ZIP 本身不含这些资源：依赖安装需 PyPI 镜像，模型需按 manifest 下载或手动导入。
-> `--mode auto`：无 GPU → lite，有 GPU → standard（doctor 会打印建议）。
+> `--mode auto`：推理时按当前解释器 CUDA 是否可用（不可用→lite）；安装（deps/models/wheels）按物理 NVIDIA GPU 选择 CPU/cu128 依赖。doctor 会同时打印两行建议。
 
 ## 实测耗时（本机）
 
@@ -29,7 +29,7 @@
 | demucs 分离 | **13.9 s（实测，本机 CPU）** | 权重已入 manifest（84,141,911 字节，SHA-256 门禁），`install.py models --mode lite` 显式下载；**不做境外隐式下载**，失败按 models/README.md 手动导入 |
 | RVC 换声 | **11.2 s（实测，合成素材）** | 真实密集人声会慢，估计 30–90 s/30s |
 
-> demucs 权重唯一官方源是境外站点 dl.fbaipublicfiles.com（未编造国内镜像）；国内下载慢/失败时
+> demucs 权重已加入 **hf-mirror 国内镜像**（hf-mirror.com/anchor-flux/demucs-htdemucs，实测下载 38s，SHA-256 与官方一致，仓库声明 MIT）；官方 Meta 源 dl.fbaipublicfiles.com 仅为备用；国内下载慢/失败时
 > 用手机等设备下载后手动放入 `models/assets/demucs/955717e8-8726e21a.th`。
 
 ### Standard（GPU，RTX 5070 Ti）
@@ -53,3 +53,4 @@
 - 检测到 NVIDIA GPU（torch cuda 可用或 nvidia-smi 存在）→ **Standard**（磁盘允许时）。
 - 无 GPU → **Lite**。
 - 追求咬字/低音毛刺可调 → **Pro**（默认 denoise 0.4，可覆盖）。
+

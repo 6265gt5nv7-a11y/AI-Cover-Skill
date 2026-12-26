@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _paths import SCRIPTS_DIR, resolve_mode  # noqa: E402
+from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
 
 def run(cmd: list[str], dry: bool, retries: int) -> float:
@@ -65,6 +65,8 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="机器可读报告输出路径")
     args = ap.parse_args()
 
+    if selftest_exit(args, "pipeline.py"):
+        return 0
     if not args.voice and not args.model:
         raise SystemExit("need --voice or --model")
 

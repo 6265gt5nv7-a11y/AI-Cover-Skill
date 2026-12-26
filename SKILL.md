@@ -1,14 +1,14 @@
----
+﻿---
 name: ai-cover-skill
 description: >-
-  本地 AI 翻唱与音色推荐（v2.1）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
+  本地 AI 翻唱与音色推荐（v2.2）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
   支持 Lite/Standard/Pro 三种硬件模式、音色库管理、多音色试听对比、音域分布推荐。
   当用户要求"用某音色翻唱某首歌""AI 翻唱/人声换声""推荐音色""试听比较多个音色"或搭建
   本地翻唱环境时使用。目标环境默认中国大陆普通网络、可能没有独立显卡。纯本地运行，
   不需要任何云 API Key。宿主只需文件读写与终端执行权限。
 ---
 
-# AI-Cover-Skill v2.1
+# AI-Cover-Skill v2.2
 
 本地 AI 翻唱与音色推荐技能。**代码随包分发；模型权重一律不随包**——由技能给出国内可达的
 下载源、体积与 SHA-256，联网自动下载，离线机器按 `models/README.md` 手动导入。
@@ -46,7 +46,7 @@ description: >-
 | **Standard** | NVIDIA GPU / 整曲 | kim + karaoke | **≈4.4 GB**（torch cu128 2.6 + 模型 1.7 + 音色 0.1） | 整曲 266s：分离 24s+60s、换声 14s（RTX 5070 Ti） |
 | **Pro** | Standard + 咬字调优 | 同 Standard | 同 Standard | + denoise 约 1 分钟 |
 
-- `--mode auto`（各脚本默认）：**无 GPU → lite，有 GPU → standard**。doctor 会打印建议。
+- `--mode auto`（各脚本默认）：**推理阶段**看当前解释器 CUDA 是否可用（无 CUDA → lite，有 → standard）；**安装阶段**（deps/models/wheels）看物理 NVIDIA GPU 决定装 CPU 还是 cu128。doctor 会打印两种建议。
 - 换声在 CPU 上能跑但慢（约实时 0.1–0.3 倍速），片段越短越好。
 
 ## 4. Agent 执行决策规则（重要）
@@ -61,8 +61,7 @@ description: >-
    支持 JSON 或 shell 友好的 `key:value` 语法；不要把模糊关键词直接塞进命令行。
 6. **音色安全**：
    - 只用 `models/assets/voices/` 中已有或用户手动导入（`voices.py import`）的本地文件；
-   - 权重加载全程 `weights_only=True`（已验证）；`voices.py import --verify` 在安全加载失败时
-     **不会回退到可执行代码的旧加载方式**，只提示用户自行确认来源；
+   - `voices.py import` **默认先安全校验（weights_only=True）再导入**：校验失败返回非零、音色库不留任何文件，且绝不降级为 weights_only=False；导入用复制（非硬链接）并复核哈希；
    - 绝不代用户从第三方链接自动下载音色并执行。
 7. **音色搜索决策（本地推荐为空时）**：
    - 若宿主 Agent 具有联网搜索能力：按用户需求搜索可信来源（Hugging Face/hf-mirror/ModelScope 等
@@ -98,12 +97,12 @@ doctor 会在用错解释器时提示正确路径。
 | 服务器不支持 Range | fetch.py 自动退回整文件流式下载 |
 | 已有模型损坏 | install.py 先 SHA-256 校验，损坏自动删除重下 |
 | torch CUDA 不可用 | 50 系等新卡须 cu128 锁文件（默认阿里 cu128 镜像）；无 GPU 用 `--mode lite` |
-| demucs 权重缺失 | `install.py models --mode lite` 显式下载（已入 manifest，SHA 门禁）；或手动放 `models/assets/demucs/955717e8-8726e21a.th`；**不做境外隐式下载** |
+| demucs 权重缺失 | `install.py models --mode lite` 显式下载（已入 manifest，SHA 门禁；**首选 hf-mirror 国内镜像**，实测 38s 可达）；或手动放 `models/assets/demucs/955717e8-8726e21a.th`；**不做隐式下载** |
 | 换声低音破音 | 提高 pitch（+7→+9/+12）或 `--mode pro`（默认 denoise 0.4） |
 | 咬字糊 | ① 音源用原版录音；② denoise ≤0.4；③ 混音 `--no-deesser` + `--p lead.presence_db=3.5` |
 | 非八度 pitch 成品打架 | pipeline 自动同步移伴奏；手工操作不要漏 shift.py |
 | 阶段失败 | 内置 --retries=2，耗尽即退出报告 |
-| 音色 --verify 安全加载失败 | 不自动执行；请用户确认模型来源后重试 |
+| voices.py import 安全校验失败 | 返回非零、不写入音色库；不自动执行；请用户确认模型来源后重试 |
 | transformers 报 LlamaConfig 位置参数 | 锁文件已固定 4.42.x；勿升 5.x |
 
 ## 7. 边界与授权（必须告知用户）
@@ -116,5 +115,6 @@ doctor 会在用错解释器时提示正确路径。
 
 ## 8. 验证状态
 
-见 `VERIFICATION.md`（v2.1 实测矩阵：ZIP 完整性、全新 venv 首装、下载回退、CPU 混音、
+见 `VERIFICATION.md`（v2.2 实测矩阵：ZIP 完整性、全新 venv 首装、下载回退、CPU 混音、
 音色安全加载、Lite 真实短片段与 Standard 整曲真实推理、异常场景；未验证项逐条标注）。
+

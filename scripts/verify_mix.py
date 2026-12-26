@@ -10,6 +10,10 @@
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 import json
 import os
@@ -188,6 +192,8 @@ def main():
     ap.add_argument("--json", dest="json_out", default=None)
     args = ap.parse_args()
 
+    if selftest_exit(args, "verify_mix.py"):
+        return 0
     a = analyze(args.target)
     ref = analyze(args.ref) if args.ref else None
     checks = show(a, ref, args.target_lufs)

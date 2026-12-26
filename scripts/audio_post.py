@@ -6,6 +6,10 @@ literal string "silence", in which case a matching silent track is generated.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 import argparse
 import os
 
@@ -32,6 +36,8 @@ def main() -> int:
     ap.add_argument("--harm", required=True, help="path or the word 'silence'")
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
+    if selftest_exit(args, "audio_post.py"):
+        return 0
     import numpy as np
     import soundfile as sf
     import soxr

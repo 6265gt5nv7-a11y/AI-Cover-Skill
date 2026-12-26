@@ -1,3 +1,8 @@
+
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _paths import selftest_exit  # noqa: E402
+
 """Uniform pitch shift for accompaniment and harmony.
 
 Clean replacement for the song-specific p55 helper: same K for both tracks,
@@ -37,6 +42,8 @@ def main():
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--subtype", default="FLOAT", choices=["FLOAT", "PCM_24", "PCM_16"])
     args = ap.parse_args()
+    if selftest_exit(args, "shift.py"):
+        return 0
     os.makedirs(args.outdir, exist_ok=True)
     run(args.inst_src, os.path.join(args.outdir, "inst.wav"), args.key, args.subtype)
     run(args.harm_src, os.path.join(args.outdir, "harm.wav"), args.key, args.subtype)

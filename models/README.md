@@ -39,7 +39,7 @@ python scripts/install.py models --ids voice-feiyu,applio-rmvpe,applio-contentve
 | bs_roformer_karaoke_frazer_becruily.ckpt | https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt · https://hf-mirror.com/… |
 | contentvec pytorch_model.bin / config.json | https://huggingface.co/IAHispano/Applio → Files → Resources/embedders/contentvec/ · https://hf-mirror.com/… |
 | rmvpe.pt | https://huggingface.co/IAHispano/Applio → Files → Resources/predictors/rmvpe.pt · https://hf-mirror.com/… |
-| **demucs 955717e8-8726e21a.th**（Lite 用） | https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th （唯一官方源，境外站点；无编造的国内镜像。若下载慢可让同学/手机帮忙下，放进 `models/assets/demucs/` 即可） |
+| **demucs 955717e8-8726e21a.th**（Lite 用） | 国内：https://hf-mirror.com/anchor-flux/demucs-htdemucs/resolve/main/htdemucs.th（实测 38 s，SHA-256 与官方一致，仓库声明 MIT）· HF：https://huggingface.co/anchor-flux/demucs-htdemucs/resolve/main/htdemucs.th · 官方：https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th（境外站点，国内常不可达） |
 | 大肥鱼 | https://modelscope.cn/models/Esmerubphire/FeiyuVoice-RVC（国内直连）或 https://huggingface.co/Esmerubphire/FeiyuVoice-RVC |
 | 若叶睦 | https://huggingface.co/TogetsuDo/mutsumi-rvc · https://hf-mirror.com/TogetsuDo/mutsumi-rvc |
 
@@ -53,6 +53,7 @@ python scripts/install.py models --ids voice-feiyu,applio-rmvpe,applio-contentve
 
 ## 说明
 
-- **本 ZIP 不含任何模型**，"完全离线"需要另行准备依赖 wheels 与 `models/assets/`。
+- **本 ZIP 不含任何模型**，"完全离线"需要另行准备依赖 wheels（`install.py wheels --mode lite --platform win_amd64 --python-version 311 --out wheels`）与 `models/assets/`。
+- 授权：demucs 权重由 Meta 以 MIT 许可发布（hf-mirror 镜像仓库标注 license: mit）；本包评估过随包分发，因体积（84 MB）且课程平台大小限制未知，v2.2 维持不随包，仅提供已验证的国内镜像与手动导入。
 - demucs 权重在 `separate_lite.py` 中按以下顺序查找：torch hub 缓存 →
   `models/assets/demucs/` → 报错并给出手动导入指引（不会静默去境外站点下载）。

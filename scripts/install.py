@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guided installer for AI-Cover-Skill v2.1.
+"""Guided installer for AI-Cover-Skill v2.2.
 
 Subcommands:
   doctor                  run environment checks (delegates to doctor.py)
@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _paths import (  # noqa: E402
-    PKG_ROOT, models_dir, manifest, venv_python_path, resolve_mode,
+    PKG_ROOT, models_dir, manifest, venv_python_path, resolve_mode, selftest_exit, physical_nvidia_gpu,
 )
 
 FETCH = Path(__file__).resolve().parent / "fetch.py"
@@ -102,17 +102,24 @@ def venv_python(create: bool = True) -> str:
     if not create:
         raise SystemExit("venv not found: %s (run: python install.py deps --mode ...)" % VENV_DIR)
     uv = shutil.which("uv")
+    created = False
     if uv:
-        r = subprocess.run([uv, "venv", "--seed", "--python", "3.11", str(VENV_DIR)])
-        if r.returncode != 0:
-            # 本机没有 3.11 时先让 uv 装一个，再创建 venv
-            subprocess.run([uv, "python", "install", "3.11"], check=False)
-            subprocess.run([uv, "venv", "--seed", "--python", "3.11", str(VENV_DIR)], check=True)
-    else:
+        # 不用 --seed：uv 的 seed 包会去 pypi.org 下载（国内常不可达）。
+        # 先尝试本机已有的 Python 3.11，再退回 uv 默认解释器；均不联网的最佳努力。
+        for extra in (["--python", "3.11"], []):
+            r = subprocess.run([uv, "venv"] + extra + [str(VENV_DIR)])
+            if r.returncode == 0 and venv_python_path():
+                created = True
+                break
+    if not created:
         subprocess.run([sys.executable, "-m", "venv", str(VENV_DIR)], check=True)
     py = venv_python_path()
     if not py:
         raise SystemExit("venv 创建失败: %s" % VENV_DIR)
+    # 确保 venv 里有 pip（ensurepip 使用随 Python 附带的 wheel，不需要网络）
+    r = subprocess.run([py, "-m", "pip", "--version"], capture_output=True)
+    if r.returncode != 0:
+        subprocess.run([py, "-m", "ensurepip", "--upgrade"], check=False)
     print("venv created at %s" % VENV_DIR)
     return py
 
@@ -166,7 +173,7 @@ def install_torch(pip: list, kind: str, args) -> None:
 
 
 def cmd_deps(args) -> int:
-    mode = resolve_mode(args.mode)
+    mode = resolve_mode(args.mode, phase="install")
     groups = _groups_of(mode)
     torch_kind = args.torch or MODES[mode]["torch"]
     pip = pip_of(args)
@@ -220,7 +227,7 @@ def select_models(args) -> list:
     if args.ids and args.ids != "auto":
         ids = [x.strip() for x in args.ids.split(",")]
     else:
-        mode = resolve_mode(args.mode)
+        mode = resolve_mode(args.mode, phase="install")
         ids = list(MODES[mode]["models"])
         if args.voice:
             v = ("voice-" + args.voice) if not args.voice.startswith("voice-") else args.voice
@@ -273,30 +280,53 @@ def cmd_models(args) -> int:
 
 
 def cmd_wheels(args) -> int:
-    mode = resolve_mode(args.mode) if args.mode else None
+    mode = resolve_mode(args.mode, phase="install") if args.mode else None
     groups = _groups_of(mode) if mode else (["core", "separation", "rvc"] if args.group == "all" else [args.group])
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    if args.torch == "cu128":
+    torch_kind = args.torch
+    if torch_kind == "auto":
+        torch_kind = MODES[mode]["torch"] if mode else ("cu128" if physical_nvidia_gpu() else "cpu")
+    if torch_kind == "cu128":
         run([sys.executable, "-m", "pip", "download", "-d", str(out),
              "--index-url", args.torch_mirror or CU128_INDEX]
             + parse_torch_lock(TORCH_LOCK_CU128)
             + (["--platform", args.platform, "--python-version", args.python_version,
                 "--implementation", "cp", "--only-binary", ":all:"] if args.platform else []))
-    elif args.torch == "cpu":
+    elif torch_kind == "cpu":
         run([sys.executable, "-m", "pip", "download", "-d", str(out),
              "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
             + parse_torch_lock(TORCH_LOCK_CPU)
             + (["--platform", args.platform, "--python-version", args.python_version,
                 "--implementation", "cp", "--only-binary", ":all:"] if args.platform else []))
-    for g in groups:
-        cmd = [sys.executable, "-m", "pip", "download", "-d", str(out),
-               "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
-        if args.platform:
-            cmd += ["--platform", args.platform, "--python-version", args.python_version,
-                    "--implementation", "cp", "--only-binary", ":all:"]
-        cmd += ["-r", str(PKG_ROOT / ("requirements-%s.txt" % g))]
-        run(cmd)
+    pins_for_constraints = []
+    if torch_kind == "cu128":
+        pins_for_constraints = parse_torch_lock(TORCH_LOCK_CU128)
+    elif torch_kind == "cpu":
+        pins_for_constraints = parse_torch_lock(TORCH_LOCK_CPU)
+    constraints = None
+    if pins_for_constraints:
+        import tempfile
+        fd, constraints = tempfile.mkstemp(suffix=".txt", prefix="torch-constraints-")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(pins_for_constraints) + "\n")
+    try:
+        for g in groups:
+            cmd = [sys.executable, "-m", "pip", "download", "-d", str(out),
+                   "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
+            if constraints:
+                cmd += ["-c", constraints]
+            if args.platform:
+                cmd += ["--platform", args.platform, "--python-version", args.python_version,
+                        "--implementation", "cp", "--only-binary", ":all:"]
+            cmd += ["-r", str(PKG_ROOT / ("requirements-%s.txt" % g))]
+            run(cmd)
+    finally:
+        if constraints:
+            try:
+                os.unlink(constraints)
+            except OSError:
+                pass
     print("wheel 快照: %s\n离线安装: python install.py offline-install --wheels %s --mode %s" % (
         out, out, mode or args.group))
     return 0
@@ -306,7 +336,7 @@ def cmd_offline_install(args) -> int:
     wdir = Path(args.wheels)
     if not wdir.is_dir():
         raise SystemExit("wheels dir not found: %s" % wdir)
-    mode = resolve_mode(args.mode)
+    mode = resolve_mode(args.mode, phase="install")
     py = venv_python()
     pins = (parse_torch_lock(TORCH_LOCK_CU128) if MODES[mode]["torch"] == "cu128"
             else parse_torch_lock(TORCH_LOCK_CPU))
@@ -407,7 +437,8 @@ def main() -> int:
     p = sub.add_parser("wheels")
     p.add_argument("--mode", default=None, choices=["auto", "lite", "standard", "pro"])
     p.add_argument("--group", default="all", choices=["core", "separation", "rvc", "lite", "optional", "all"])
-    p.add_argument("--torch", default="none", choices=["cu128", "cpu", "none"])
+    p.add_argument("--torch", default="auto", choices=["auto", "cu128", "cpu", "none"],
+                   help="auto = 按模式/硬件选择（lite→cpu，standard/pro→cu128）")
     p.add_argument("--torch-mirror", default=CU128_INDEX)
     p.add_argument("--pip-mirror", default=PIP_MIRRORS["aliyun"])
     p.add_argument("--platform", default=None)
@@ -428,8 +459,13 @@ def main() -> int:
     p.set_defaults(fn=cmd_guide)
 
     args = ap.parse_args()
+
+    if selftest_exit(args, "install.py"):
+
+        return 0
     return args.fn(args)
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

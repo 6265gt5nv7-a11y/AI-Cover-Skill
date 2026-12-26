@@ -1,4 +1,4 @@
-# AI-Cover-Skill v2
+﻿# AI-Cover-Skill v2.2
 
 本地 AI 翻唱与音色推荐技能包：**分离 → 换声(RVC) → 移调 → 混音母带 → 五门验收**。
 
@@ -25,7 +25,7 @@ python scripts/pipeline.py --input 歌.wav --out-dir out/01 --voice feiyu --pitc
 [VERIFICATION.md](VERIFICATION.md)；给完全没参与开发的同学的入门见 [START_HERE.md](START_HERE.md)。
 
 > **本 ZIP 不是完全离线包**：依赖安装需 PyPI 镜像，模型获取需镜像下载或手动导入
-> （离线方案：`install.py wheels` 打依赖快照 + 手动搬运 `models/assets/`）。
+> （离线方案：`python scripts/install.py wheels --mode lite --platform win_amd64 --python-version 311 --out wheels` 打依赖快照 + 手动搬运 `models/assets/`，目标机 `python scripts/install.py offline-install --wheels wheels --mode lite`）。
 
 ## 三种模式
 
@@ -35,7 +35,7 @@ python scripts/pipeline.py --input 歌.wav --out-dir out/01 --voice feiyu --pitc
 | Standard | NVIDIA GPU / 整曲 | kim + karaoke | ≈4.4 GB（含音色） |
 | Pro | Standard + 咬字/降噪微调 | 同 Standard | 同 Standard |
 
-各脚本默认 `--mode auto`：无 GPU → Lite，有 GPU → Standard。
+各执行脚本默认 `--mode auto`：推理时按**当前解释器 CUDA 可用性**选 Lite/Standard；安装（deps/models/wheels）按**物理 NVIDIA GPU** 决定装 CPU 还是 cu128。
 
 ## 目录结构
 
@@ -50,10 +50,11 @@ AI-Cover-Skill/
 ├─ models/                 # manifest.json + assets/（权重落位，不随包）
 ├─ third_party/            # MSST / Applio 推理代码（MIT）
 ├─ tools/                  # make_test_song.py（CC0 合成测试素材）
-└─ tests/                  # test_cpu.py、test_pipeline_dryrun.py、test_fetch.py
+└─ tests/                  # CPU 混音、dry-run、fetch、文档命令、limiter shim、安全加载、GPU 判定
 ```
 
 ## 授权
 
 本包代码 MIT；第三方代码许可见 THIRD_PARTY_NOTICES.md。模型与歌曲一律不含；
 词曲著作权归原作者，音色权重按各自许可，生成物仅限个人学习自用。
+

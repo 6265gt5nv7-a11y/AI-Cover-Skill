@@ -1,4 +1,4 @@
-# 首次使用教程（中文）
+﻿# 首次使用教程（中文）
 
 面向大学 Agent 课程：用 WorkBuddy / VS Code Agent 在**自己的电脑**上复用本技能。
 目标环境：中国大陆普通网络，不保证能访问 GitHub/Hugging Face，不保证有独立显卡。
@@ -23,7 +23,7 @@ python scripts/doctor.py --json doctor_report.json
 ```
 
 它会告诉你：操作系统、Python 版本、有没有 NVIDIA 显卡、缺哪些依赖、缺哪些模型、
-以及建议用哪种模式。**各脚本默认 `--mode auto`：无独显 → Lite，有独显 → Standard。**
+以及建议用哪种模式。**各脚本默认 `--mode auto`：推理时按当前解释器 CUDA 是否可用选模式；安装时按物理显卡选 CPU/cu128 依赖。**
 
 ## 第 2 步：安装（会联网下载，请先征得用户同意）
 
@@ -61,7 +61,7 @@ python scripts/recommend.py --source 人声.wav --json rec.json
 
 ```bash
 python scripts/voices.py import --pth 某音色.pth --index 某音色.index \
-    --name 我的音色 --gender female --lang zh --style 温柔 --license 自用 --verify
+    --name 我的音色 --gender female --lang zh --style 温柔 --license 自用
 ```
 
 ## 第 5 步：先试听 20 秒，再出整曲
@@ -101,3 +101,4 @@ python tools/make_test_song.py --out test_song.wav
 ## 授权提示
 
 词曲版权归原作者；音色权重按各自许可（大肥鱼自用不可商用等）。生成物仅供学习自用。
+
