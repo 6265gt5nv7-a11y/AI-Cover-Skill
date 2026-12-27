@@ -1,0 +1,9 @@
+{
+  "stage": "standard_vocals",
+  "seconds": 9.66,
+  "rss_peak_MiB": 2951.71,
+  "gpu_before_MiB": 1931.79,
+  "gpu_peak_MiB": 6787.76,
+  "gpu_delta_MiB": 4855.97,
+  "sample_count": 84
+}

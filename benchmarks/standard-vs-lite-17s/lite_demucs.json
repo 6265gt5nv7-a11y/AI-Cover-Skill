@@ -1,0 +1,9 @@
+{
+  "stage": "lite_demucs",
+  "seconds": 10.049,
+  "rss_peak_MiB": 1647.97,
+  "gpu_before_MiB": 1937.79,
+  "gpu_peak_MiB": 2035.41,
+  "gpu_delta_MiB": 97.62,
+  "sample_count": 85
+}

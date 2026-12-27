@@ -1,0 +1,9 @@
+{
+  "stage": "standard_karaoke",
+  "seconds": 9.813,
+  "rss_peak_MiB": 1850.86,
+  "gpu_before_MiB": 1930.66,
+  "gpu_peak_MiB": 5365.39,
+  "gpu_delta_MiB": 3434.73,
+  "sample_count": 85
+}

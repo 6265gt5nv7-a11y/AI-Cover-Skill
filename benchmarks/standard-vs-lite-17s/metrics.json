@@ -1,0 +1,65 @@
+{
+  "input": {
+    "seconds": 17.0,
+    "LUFS": -7.57,
+    "dBTP": 0.31,
+    "rms_db": -10.09,
+    "stereo_corr": 0.747,
+    "skill_LUFS": -7.65,
+    "skill_peak_est": 0.0
+  },
+  "lite_vocal": {
+    "seconds": 17.0,
+    "LUFS": -11.57,
+    "dBTP": -0.77,
+    "rms_db": -14.8,
+    "stereo_corr": 0.844,
+    "skill_LUFS": -11.6,
+    "skill_peak_est": -0.87
+  },
+  "standard_vocal": {
+    "seconds": 17.0,
+    "LUFS": -11.14,
+    "dBTP": -0.46,
+    "rms_db": -14.4,
+    "stereo_corr": 0.843,
+    "skill_LUFS": -11.2,
+    "skill_peak_est": -0.47
+  },
+  "standard_lead": {
+    "seconds": 17.0,
+    "LUFS": -12.34,
+    "dBTP": -2.59,
+    "rms_db": -15.46,
+    "stereo_corr": 0.979,
+    "skill_LUFS": -12.35,
+    "skill_peak_est": -2.68
+  },
+  "standard_harmony": {
+    "seconds": 17.0,
+    "LUFS": -19.86,
+    "dBTP": -6.88,
+    "rms_db": -23.74,
+    "stereo_corr": 0.114,
+    "skill_LUFS": -19.84,
+    "skill_peak_est": -7.0
+  },
+  "lite_inst": {
+    "seconds": 17.0,
+    "LUFS": -12.4,
+    "dBTP": -0.09,
+    "rms_db": -14.33,
+    "stereo_corr": 0.728,
+    "skill_LUFS": -12.47,
+    "skill_peak_est": -0.1
+  },
+  "standard_inst": {
+    "seconds": 17.0,
+    "LUFS": -10.52,
+    "dBTP": 2.36,
+    "rms_db": -12.49,
+    "stereo_corr": 0.716,
+    "skill_LUFS": -10.58,
+    "skill_peak_est": 2.32
+  }
+}
