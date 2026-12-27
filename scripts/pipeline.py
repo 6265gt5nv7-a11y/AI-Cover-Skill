@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from voice_presets import resolve
 from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
 
@@ -48,10 +49,12 @@ def main() -> int:
     ap.add_argument("--index", default=None, help="explicit .index")
     ap.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"],
                     help="auto = 无 GPU 用 lite，有 GPU 用 standard")
-    ap.add_argument("--pitch", type=int, default=0,
+    ap.add_argument("--pitch", type=int, default=None,
                     help="semitones; non-octave values shift the accompaniment by the same amount")
-    ap.add_argument("--protect", type=float, default=0.5)
-    ap.add_argument("--index-rate", type=float, default=0.5)
+    ap.add_argument("--protect", type=float, default=None)
+    ap.add_argument("--clarity", type=float, default=0)
+    ap.add_argument("--lead-gain", type=float, help="覆盖混音预设的主唱增益（dB）")
+    ap.add_argument("--index-rate", type=float, default=None)
     ap.add_argument("--f0-method", default="rmvpe")
     ap.add_argument("--denoise", type=float, default=None,
                     help="0..1 noisereduce strength; pro 模式默认 0.4")
@@ -59,17 +62,19 @@ def main() -> int:
     ap.add_argument("--stems-dir", default=None,
                     help="reuse pre-separated stems: vocals.wav / instrumental.wav / Vocals.wav")
     ap.add_argument("--target-lufs", type=float, default=-14.0)
+    ap.add_argument("--mix-profile", choices=["standard","close","bright","lowband-safe"], default=None)
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--retries", type=int, default=2, help="每个阶段的失败重试次数（有限，防死循环）")
     ap.add_argument("--json", default=None, help="机器可读报告输出路径")
+    ap.add_argument("--style", help="自然、可爱、少年、磁性或清亮，自动选音色和参数")
+    ap.add_argument("--safe-lead", help="同歌、同调、同音色且已对齐的可信干声，用于异常回退")
     args = ap.parse_args()
 
     if selftest_exit(args, "pipeline.py"):
         return 0
-    if not args.voice and not args.model:
-        raise SystemExit("need --voice or --model")
 
+    resolve(args, trial=False)
     args.mode = resolve_mode(args.mode)
     if args.mode == "lite" and not args.stems_dir and args.pitch % 12 != 0:
         print("提示: lite 模式片段较短，非八度 pitch 会移伴奏，属预期行为")
@@ -151,9 +156,18 @@ def main() -> int:
     # 4) post-process RVC output (40k mono -> 44.1k stereo, length-matched)
     steps.append([py, "-B", str(SCRIPTS_DIR / "audio_post.py"),
                   "--rvc", str(rvc_dir / "rvc_native.wav"),
+                  "--source-vocal", str(lead_src), "--clarity", str(args.clarity),
                   "--inst", str(inst_src),
                   "--harm", str(harm_src) if harm_src else "silence",
                   "--out-dir", str(work / "mix")])
+
+    lead = work / "mix" / "lead.wav"
+    guard = out / "vocal_guard"
+    steps.append([py, "-B", str(SCRIPTS_DIR / "vocal_guard.py"),
+                  "--lead", str(lead), "--out-dir", str(guard),
+                  *(["--safe-lead", args.safe_lead] if args.safe_lead else [])])
+    if args.safe_lead:
+        lead = guard / "lead.wav"
 
     # 5) non-octave pitch: shift accompaniment together with the vocal
     if args.pitch % 12 != 0:
@@ -169,10 +183,11 @@ def main() -> int:
 
     # 6) mix + master
     master = out / "master.wav"
-    steps.append([py, "-B", str(SCRIPTS_DIR / "mix_master.py"), "--profile", "standard",
+    steps.append([py, "-B", str(SCRIPTS_DIR / "mix_master.py"), "--profile", args.mix_profile, *args.eq_flags,
+                  *(["--p", f"lead.gain_db={args.lead_gain}"] if args.lead_gain is not None else []),
                   "--out", str(master), "--target", str(args.target_lufs),
                   "--set", "inst=" + str(inst_final),
-                  "--set", "lead=" + str(work / "mix" / "lead.wav"),
+                  "--set", "lead=" + str(lead),
                   "--set", "harm=" + str(harm_final)])
 
     # 7) verification
@@ -183,12 +198,14 @@ def main() -> int:
     for cmd in steps:
         timing[str(cmd[2] if len(cmd) > 2 else cmd[1])] = run(cmd, args.dry_run, args.retries)
 
-    report = {"skill_version": "2.0", "dry_run": args.dry_run, "out_dir": str(out),
-              "mode": args.mode,
+    report = {"skill_version": "2.3.0", "dry_run": args.dry_run, "out_dir": str(out),
+              "mode": args.mode, "style": args.style, "voice": args.voice, "eq_flags": args.eq_flags,
               "params": {k: getattr(args, k) for k in
-                         ("pitch", "protect", "index_rate", "f0_method", "denoise", "target_lufs")},
+                         ("pitch", "protect", "index_rate", "f0_method", "denoise", "target_lufs", "mix_profile", "clarity", "lead_gain")},
               "stages": list(timing.keys()),
               "stage_seconds": {k: round(v, 2) for k, v in timing.items()}}
+    if not args.dry_run:
+        report["vocal_guard"] = json.loads((guard / "guard.json").read_text(encoding="utf8"))
     if vjson.exists():
         verify = json.loads(vjson.read_text(encoding="utf-8"))
         report["master"] = str(master)

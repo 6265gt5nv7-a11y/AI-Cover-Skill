@@ -38,7 +38,7 @@ def run_case(name: str, args: list, expect: set) -> int:
 
 def main() -> int:
     base = {"audio_prepare.py", "separate.py", "rvc_convert.py", "audio_post.py",
-            "shift.py", "mix_master.py", "verify_mix.py"}
+            "shift.py", "vocal_guard.py", "mix_master.py", "verify_mix.py"}
     rc = run_case("standard", ["--mode", "standard"], base)
     rc |= run_case("lite", ["--mode", "lite"],
                    base - {"separate.py"} | {"separate_lite.py"})

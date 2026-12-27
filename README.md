@@ -1,4 +1,8 @@
-﻿# AI-Cover-Skill v2.2
+﻿# AI-Cover-Skill v2.3.0
+
+首次使用请从 [解压和 15 秒试听](START_HERE.md) 开始。代码包不含歌曲、模型权重和 Python 环境。建议先用 Python 3.11 和 Lite 模式运行。
+
+新版提供五组风格预设、[中文歌词辅助纠音](docs/LYRIC_REPAIR.md)和[人声异常检查与局部回退](docs/VOCAL_GUARD.md)。默认只标记风险，回退需要用户提供可信的对齐干声。
 
 本地 AI 翻唱与音色推荐技能包：**分离 → 换声(RVC) → 移调 → 混音母带 → 五门验收**。
 
@@ -13,7 +17,20 @@
 - 不依赖任何特定 Agent 框架，也不需要任何 API Key：WorkBuddy、VS Code Agent 或任何能
   读文件 + 执行终端的宿主都能按 `SKILL.md` 运行。
 
+## 先选音色，再调咬字
+
+安装依赖后按需选装音色。大肥鱼 v2（`feiyu_v2`）偏可爱，使用 [W61 权重和 v1 索引](https://huggingface.co/Esmerubphire/FeiyuVoice-RVC)。[Narrator](https://huggingface.co/vstalingrady/rvc-narrator) 是独立女声模型，作者 vstalingrady，许可为 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。其训练素材为英文，中文歌曲建议先试听。模型和歌曲均不随代码发布。
+
+```bash
+python scripts/install.py models --mode lite --voice narrator
+python scripts/trial.py --input song.wav --start 42 --duration 15 --voices narrator --pitch 3 --mode lite --mix-profile bright --lead-gain 8.7 --clarity 0.85 --index-rate 0.35 --protect 0.28 --out-dir trials/bright01
+```
+
+示例适用于超过 57 秒的音频。增益按具体歌曲调整。`--mix-profile close` 让主唱靠前，`bright` 进一步提亮高频。两者都关闭额外混响。`--clarity` 从 0 到 1，默认 0。它从分离人声中提取换声后变弱的高频辅音，可能引入漏音。若齿音明显，降低至 0.4。原唱吞掉的音节需要补唱，程序不会猜词。
+
 ## 快速开始
+
+安装依赖后请切换到包内虚拟环境继续运行。Windows 用户可直接复制 [START_HERE.md](START_HERE.md) 的完整命令。
 
 ```bash
 python scripts/doctor.py --json doctor_report.json              # 只读自检，会建议模式
@@ -82,3 +99,8 @@ python scripts/pipeline.py --input test_song.wav --out-dir out/demo --voice feiy
 archive-v1.0 至 archive-v2.2 为已有 ZIP 的历史快照，按版本顺序集中导入，提交时间为导入时间。导入时移除了依赖清单中的本机路径。原始开发未用 Git 跟踪。验证报告记载的是开发阶段的测试，具体限制见 [未验证事项](VERIFICATION.md)。
 
 混音等脚本的上游许可见 [dsh-cover-pipeline LICENSE](third_party/dsh-cover-pipeline-LICENSE.txt)。模型不随仓库发布，使用前请核对各自授权。
+
+[三种新增音色的试听参数与中文歌词辅助纠音](docs/LYRIC_REPAIR.md)
+仅提供风格时，试听和完整翻唱均支持 --style 自然女声（Quill）、可爱憨厚（大肥鱼）、少年、磁性或清亮。具体参数见上方说明。
+
+[人声自然度检查与局部回退](docs/VOCAL_GUARD.md) 默认只提示复听。有同调、同步且经过试听确认的干声时，可使用 --safe-lead 启用局部回退。

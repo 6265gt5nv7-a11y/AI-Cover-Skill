@@ -457,7 +457,12 @@ class Pipeline:
         """
         if file_index != "" and os.path.exists(file_index) and index_rate > 0:
             try:
-                index = faiss.read_index(file_index)
+                # Windows FAISS cannot reliably open non-ASCII paths via fopen.
+                if os.name == "nt" and not str(file_index).isascii():
+                    with open(file_index, "rb") as stream:
+                        index = faiss.deserialize_index(np.fromfile(stream, dtype=np.uint8))
+                else:
+                    index = faiss.read_index(file_index)
                 big_npy = index.reconstruct_n(0, index.ntotal)
             except Exception as error:
                 print(f"An error occurred reading the FAISS index: {error}")

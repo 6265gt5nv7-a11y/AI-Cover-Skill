@@ -3,6 +3,91 @@
   "note": "只收录有明确下载来源的音色。权重一律不随包分发；下载与使用请遵守各条目许可。",
   "voices": [
     {
+      "id": "quill",
+      "name": "Hitsune Kumi RVC -Quill-",
+      "gender": "female",
+      "lang": [
+        "ja",
+        "en"
+      ],
+      "style": [
+        "soft",
+        "warm",
+        "温柔",
+        "御姐"
+      ],
+      "backend": "rvc",
+      "pitch_hint": "本次女声试唱 +0 半音，按实际音域调整",
+      "license": "Cubialpha / Haruki-P · Hitsune Kumi ToS",
+      "sources": [
+        {
+          "name": "Hugging Face",
+          "url": "https://huggingface.co/HarukiP/Hitsune_Kumi_RVC"
+        }
+      ]
+    },
+    {
+      "id": "boyish",
+      "name": "Hitsune Kumi RVC -Boyish-",
+      "gender": "male",
+      "lang": [
+        "ja",
+        "en"
+      ],
+      "style": [
+        "clear",
+        "boyish",
+        "清澈",
+        "少年"
+      ],
+      "backend": "rvc",
+      "pitch_hint": "本次女声试唱 -5 半音，按实际音域调整",
+      "license": "Cubialpha / Haruki-P · Hitsune Kumi ToS",
+      "sources": [
+        {
+          "name": "Hugging Face",
+          "url": "https://huggingface.co/HarukiP/Hitsune_Kumi_RVC"
+        }
+      ]
+    },
+    {
+      "id": "juan",
+      "name": "Juan RVC",
+      "gender": "male",
+      "lang": [
+        "en"
+      ],
+      "style": [
+        "deep",
+        "warm",
+        "磁性",
+        "男声"
+      ],
+      "backend": "rvc",
+      "pitch_hint": "本次女声试唱 -8 半音，按实际音域调整",
+      "license": "Synthetic voice. Personal evaluation only. No general redistribution license verified.",
+      "sources": [
+        {
+          "name": "Hugging Face",
+          "url": "https://huggingface.co/emanuel-juan-rvc/juan-rvc"
+        }
+      ]
+    },
+    {
+      "id": "narrator", "name": "Narrator 清亮女声候选", "gender": "female",
+      "style": ["bright","clear","清亮"], "lang": ["en"], "backend": "rvc",
+      "version": "Applio / 40 kHz", "pitch_hint": "英文训练素材，中文请先试听。建议原调与 +3 对比。",
+      "license": "vstalingrady/rvc-narrator · CC BY-NC-SA 4.0",
+      "sources": [{"name":"Hugging Face","url":"https://huggingface.co/vstalingrady/rvc-narrator"}]
+    },
+    {
+      "id": "feiyu_v2", "name": "大肥鱼 v2", "gender": "female",
+      "style": ["cute","soft"], "lang": ["zh"], "backend": "rvc",
+      "version": "W61 / 40 kHz", "pitch_hint": "先试原调，再试 +3。索引强度 0.3，保护 0.33。",
+      "license": "仅限个人非商业使用，详见作者说明。",
+      "sources": [{"name":"Hugging Face","url":"https://huggingface.co/Esmerubphire/FeiyuVoice-RVC"}]
+    },
+    {
       "id": "feiyu",
       "name": "大肥鱼",
       "lang": ["zh"],

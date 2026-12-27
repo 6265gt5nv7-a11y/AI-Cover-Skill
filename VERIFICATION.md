@@ -1,4 +1,23 @@
-# 验证报告 v2.2 Final（VERIFICATION）
+# 验证报告
+
+## v2.3.0
+
+### 分享包复测
+
+在新解压目录执行，使用本机已有的 Python 3.11 环境，AI_COVER_MODELS_DIR 指向已有模型目录。无需复制旧代码或运行缓存到 ZIP。依赖版本示例为 torch 2.11.0、transformers 5.27.1、onnxruntime 1.32.0、soxr 1.2.0。此环境与安装器的部分锁定版本不同。
+
+- 真实试听使用本地音频第 42 秒起的 15 秒，Lite 分离、自然女声预设选择 Quill、换声、人声检查和混音成功，产出 preview.wav 和 trial_report.json。
+- 运行 test_pipeline_dryrun、test_docs、test_voice_presets、test_vocal_guard、test_cpu、test_limiter_compat、test_gpu_detect 七个测试脚本，全部通过。文档测试检查了 22 条命令的参数。
+- 自检核对了五组风格预设对应的音色文件及中文识别模型的 SHA-256。ZIP 不含模型，首次使用须按 START_HERE.md 安装。
+
+### 功能与边界
+
+- 实际运行采用 Windows、Python 3.11 和本机已有的 CPU 环境。短试听使用 Quill，另测了大肥鱼 v2、Boyish、Juan 与 Narrator。中文识别模型用于按字对齐。
+- 人工试听中，整段响度与峰值合格的版本仍有局部杂音。以可信干声对照检查后，系统对同一首歌的两个窗口回退了共 1.6 秒，区域外干声逐采样不变。详见[复测记录](docs/VOCAL_GUARD.md)。
+- 脚本测试覆盖风格选择、手动覆盖、异常标记和回退。Lite 与 Standard 的 dry-run 只验证流程命令。新版尚未完成同一素材的 Standard 对照、跨曲泛化与全新设备首装验证。
+- 下方 v2.2 记录保留原测试环境和范围，不能作为新版的测试成绩。
+
+## 验证报告 v2.2 Final（VERIFICATION）
 
 本报告严格区分四类记录：
 

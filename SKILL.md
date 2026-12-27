@@ -1,14 +1,14 @@
 ﻿---
 name: ai-cover-skill
 description: >-
-  本地 AI 翻唱与音色推荐（v2.2）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
+  本地 AI 翻唱与音色推荐（v2.3.0）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
   支持 Lite/Standard/Pro 三种硬件模式、音色库管理、多音色试听对比、音域分布推荐。
   当用户要求"用某音色翻唱某首歌""AI 翻唱/人声换声""推荐音色""试听比较多个音色"或搭建
   本地翻唱环境时使用。目标环境默认中国大陆普通网络、可能没有独立显卡。纯本地运行，
   不需要任何云 API Key。宿主只需文件读写与终端执行权限。
 ---
 
-# AI-Cover-Skill v2.2
+# AI-Cover-Skill v2.3.0
 
 本地 AI 翻唱与音色推荐技能。**代码随包分发；模型权重一律不随包**——由技能给出国内可达的
 下载源、体积与 SHA-256，联网自动下载，离线机器按 `models/README.md` 手动导入。
@@ -36,6 +36,9 @@ description: >-
 | `recommend.py --json <路径>` | 音色推荐（结构化需求 + 音域分布建议） | 写入文件 |
 | `voices.py list --json <路径>` | 本地音色库管理（import/info/remove） | 写入文件 |
 | `trial.py --json <路径>` | 多音色 15–30 秒试听对比 | 写入文件 |
+| `voice_presets.py` | 按关键词预览音色和参数 | 控制台 |
+| `lyric_repair.py` | 提供两版干声和时间标记后按字比较 | alignment.json |
+| `vocal_guard.py` | 检查人声，提供可信参考时才局部回退 | guard.json |
 | `pipeline.py --json <路径>` | 一键整曲 | 写入文件 |
 | `separate.py` / `separate_lite.py` | Standard 两级分离 / Lite demucs 分离 | — |
 | `rvc_convert.py` | RVC v1/v2 换声（权重加载 weights_only=True） | 输出目录内 cover_result.json |
@@ -76,6 +79,8 @@ description: >-
 
 ## 5. 标准工作流
 
+用户希望主唱更近时选 `--mix-profile close`。清亮女声可先用 `--voices narrator --mix-profile bright` 试听。Narrator 为 vstalingrady 的 CC BY-NC-SA 4.0 模型，英文训练，须说明中文效果待试听。大肥鱼新版 ID 为 feiyu_v2。用 `--clarity 0.6` 试补弱辅音，保持同段、同调、近似响度对比。原录音缺字时请用户提供时间点和补唱音频，勿臆造歌词。
+
 ```
 ① python scripts/doctor.py --json doctor_report.json        # 只读自检 → 得到建议模式
 ② python scripts/install.py deps --mode auto                # 建 .venv 装锁定依赖（征求同意）
@@ -106,7 +111,7 @@ doctor 会在用错解释器时提示正确路径。
 | 非八度 pitch 成品打架 | pipeline 自动同步移伴奏；手工操作不要漏 shift.py |
 | 阶段失败 | 内置 --retries=2，耗尽即退出报告 |
 | voices.py import 安全校验失败 | 返回非零、不写入音色库；不自动执行；请用户确认模型来源后重试 |
-| transformers 报 LlamaConfig 位置参数 | 锁文件已固定 4.42.x；勿升 5.x |
+| transformers 报 LlamaConfig 位置参数 | 核对 locks/requirements-lock-rvc.txt 中的版本和实际使用的解释器 |
 
 ## 7. 边界与授权（必须告知用户）
 
@@ -118,6 +123,11 @@ doctor 会在用错解释器时提示正确路径。
 
 ## 8. 验证状态
 
-见 `VERIFICATION.md`（v2.2 实测矩阵：ZIP 完整性、全新 venv 首装、下载回退、CPU 混音、
+见 `VERIFICATION.md` 的 v2.3.0 记录（另附 v2.2 实测矩阵：ZIP 完整性、全新 venv 首装、下载回退、CPU 混音、
 音色安全加载、Lite 真实短片段与 Standard 整曲真实推理、异常场景；未验证项逐条标注）。
 
+
+[三种新增音色的试听参数与中文歌词辅助纠音](docs/LYRIC_REPAIR.md)
+仅提供风格时，试听和完整翻唱均支持 --style 自然女声（Quill）、可爱憨厚（大肥鱼）、少年、磁性或清亮。具体参数见上方说明。
+
+[人声自然度检查与局部回退](docs/VOCAL_GUARD.md) 默认只提示复听。有同调、同步且经过试听确认的干声时，可使用 --safe-lead 启用局部回退。

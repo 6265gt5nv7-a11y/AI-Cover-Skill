@@ -51,7 +51,7 @@ def resolve_voice_files(voice: str | None, model: str | None, index: str | None)
     vdir = models_dir() / "voices" / voice
     if not vdir.is_dir():
         raise SystemExit("voice '%s' not found under %s — download it first "
-                         "(scripts/install.py --models voice-%s or import manually)" % (voice, vdir, voice))
+                         "(scripts/install.py models --ids voice-%s or import manually)" % (voice, vdir, voice))
     pths = sorted(vdir.glob("*.pth"))
     idxs = sorted(vdir.glob("*.index"))
     if not pths:
@@ -74,7 +74,7 @@ def ensure_runtime_assets() -> None:
         dst = APPLIO_DIR / "rvc" / dest_rel
         if not src.is_file():
             raise SystemExit(
-                "required runtime asset missing: %s\nRun: python scripts/install.py --models applio-contentvec,applio-rmvpe "
+                "required runtime asset missing: %s\nRun: python scripts/install.py models --ids applio-contentvec,applio-rmvpe "
                 "(or import manually per models/manifest.json)" % src)
         if dst.is_file() and dst.stat().st_size == src.stat().st_size:
             continue

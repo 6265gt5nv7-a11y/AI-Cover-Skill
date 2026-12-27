@@ -29,12 +29,42 @@ def load_stereo(path: str) -> np.ndarray:
     return y
 
 
+def restore_consonants(lead, source, strength):
+    """Reinforce unvoiced attacks only. Source and converted stem must be aligned."""
+    import numpy as np
+    from scipy.ndimage import uniform_filter1d
+    from scipy.signal import butter, sosfiltfilt
+    if abs(len(lead) - len(source)) > SR // 5:
+        raise ValueError("原人声与转换人声时长不一致")
+    n = min(len(lead), len(source))
+    if not strength or n < SR // 20:
+        return lead
+    def band(x, lo, hi):
+        return sosfiltfilt(butter(3, [lo, hi], fs=SR, btype="bandpass", output="sos"), x)
+    def rms(x):
+        return np.sqrt(np.maximum(uniform_filter1d(x*x, int(.016*SR)), 0) + 1e-12)
+    # Do not mix pitched vowels back into a transposed performance.
+    high = band(source[:n], 3800, 10800)
+    hiss = rms(high)
+    body = rms(band(source[:n], 160, 2400))
+    gate = np.clip((hiss/(body+1e-5) - .23)/.72, 0, 1)
+    gate *= np.clip((hiss - .001)/.004, 0, 1)
+    # Cap added sibilance; avoid doubling fricatives that survived conversion.
+    current = rms(band(lead[:n], 3800, 10800))
+    gain = np.clip((np.minimum(hiss, .045)-current)/(hiss+1e-6), 0, 1)
+    result = lead.copy()
+    result[:n] += strength * high * uniform_filter1d(gain*gate, int(.009*SR))
+    return result
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--rvc", required=True, help="rvc_native.wav (40 kHz mono)")
     ap.add_argument("--inst", required=True)
     ap.add_argument("--harm", required=True, help="path or the word 'silence'")
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--source-vocal")
+    ap.add_argument("--clarity", type=float, default=0)
     args = ap.parse_args()
     if selftest_exit(args, "audio_post.py"):
         return 0
@@ -61,6 +91,12 @@ def main() -> int:
     if len(y) < n:
         y = np.concatenate([y, np.zeros(n - len(y), dtype=y.dtype)])
     y = y[:n]
+    if not 0 <= args.clarity <= 1:
+        ap.error("--clarity 范围为 0 到 1")
+    if args.clarity:
+        if not args.source_vocal:
+            ap.error("--clarity 需要 --source-vocal")
+        y = restore_consonants(y, load_stereo(args.source_vocal).mean(axis=1), args.clarity)
     lead = np.stack([y, y], axis=1).astype(np.float32)
 
     sf.write(os.path.join(args.out_dir, "lead.wav"), lead, SR, subtype="FLOAT")

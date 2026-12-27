@@ -250,7 +250,7 @@ def cmd_models(args) -> int:
             if model_ok(dst, f) and not args.force:
                 print("ok   %s (present, SHA-256 verified)" % f["path"])
                 continue
-            if dst.is_file() and not model_ok(dst, f):
+            if not args.dry_run and dst.is_file() and not model_ok(dst, f):
                 print("corrupt %s — removing and re-downloading" % f["path"])
                 dst.unlink(missing_ok=True)
                 chunks = Path(str(dst) + ".chunks")
@@ -260,7 +260,8 @@ def cmd_models(args) -> int:
             if not urls:
                 print("skip %s (no download source, import manually)" % f["path"])
                 continue
-            dst.parent.mkdir(parents=True, exist_ok=True)
+            if not args.dry_run:
+                dst.parent.mkdir(parents=True, exist_ok=True)
             cmd = [sys.executable, "-B", str(FETCH), "--out", str(dst)]
             for u in urls:
                 cmd += ["--url", u]

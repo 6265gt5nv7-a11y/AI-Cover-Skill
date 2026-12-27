@@ -177,6 +177,19 @@ PARAMS = {
 # 因此混音侧唯一可控的是「露出多少」：回调低频削减以恢复掩蔽，同时保留高频提亮。
 # ----------------------------------------------------------------------------
 PROFILES = {
+    "bright": {
+        "lead.gain_db": 4.5, "lead.mud_hz": 410.0, "lead.mud_db": -3.5,
+        "lead.presence_hz": 3200.0, "lead.presence_db": 4.0,
+        "lead.air_db": 4.8, "lead.comp_thr_db": -16.0,
+        "deesser.threshold_db": -26, "master.ceiling_db": -1.4,
+        "reverb.wet_mix": 0.0,
+    },
+    "close": {
+        "lead.gain_db": 4.5, "lead.mud_hz": 330.0, "lead.mud_db": -3.5,
+        "lead.presence_hz": 2900.0, "lead.presence_db": 3.2,
+        "lead.comp_thr_db": -16.0, "master.ceiling_db": -1.4,
+        "reverb.wet_mix": 0.0,
+    },
     "standard": {},                    # 清晰度优先（当前默认）
     "lowband-safe": {                  # 低音段保护档 —— 换声素材推荐
         "master.lowshelf_db": -0.2,    # -1.0 -> -0.2  少削低频，恢复掩蔽
@@ -331,6 +344,8 @@ def vocal_lead_chain(y: np.ndarray, p: dict, use_deesser: bool) -> tuple:
         PeakFilter(cutoff_frequency_hz=p["presence_hz"], gain_db=p["presence_db"],
                    q=p["presence_q"]),
     ])
+    if p.get("air_db"):
+        board.append(HighShelfFilter(cutoff_frequency_hz=3800, gain_db=p["air_db"], q=0.7))
     out = process(board, y)
     out = splitband_compress(
         out, fc_hz=p.get("comp_split_hz", 250.0),

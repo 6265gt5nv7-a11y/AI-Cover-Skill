@@ -3,6 +3,122 @@
   "note": "本清单只记录下载源与校验值，不随包分发任何模型权重。",
   "models": [
     {
+      "id": "lyrics-zh",
+      "version": "2025-07-03",
+      "name": "Zipformer CTC 中文 INT8",
+      "optional": true,
+      "required_by": "中文歌词辅助纠音",
+      "files": [
+        {
+          "path": "lyrics/model.int8.onnx",
+          "size_bytes": 367074356,
+          "sha256": "e291b9c468b651e2697caa09bc684326c3addc6a019e78eb537cfd1a8248ca07",
+          "sources": [
+            {
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03/resolve/824c678e9b80f301110e3ea8cee9819a7994c049/model.int8.onnx",
+              "note": "Hugging Face"
+            }
+          ]
+        },
+        {
+          "path": "lyrics/tokens.txt",
+          "size_bytes": 13366,
+          "sha256": "6fed8c6c248516f38e7faa19404b57413e8ce259f1cbc1fa4aebc86eac32fdfd",
+          "sources": [
+            {
+              "url": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03/resolve/824c678e9b80f301110e3ea8cee9819a7994c049/tokens.txt",
+              "note": "Hugging Face"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice-quill",
+      "version": "RVC 48k",
+      "name": "Hitsune Kumi RVC -Quill-",
+      "optional": true,
+      "required_by": "可选音色",
+      "license": "Cubialpha / Haruki-P · Hitsune Kumi ToS",
+      "files": [
+        {
+          "path": "voices/quill/Hitsune Kumi Cubialpha RVC -Quill-.index",
+          "size_bytes": 31588619,
+          "sha256": "20d1f2b6b0e20d631b08faff8d403ef00f5b8e291c97d814276c567f3c716a27",
+          "sources": [
+            {
+              "url": "https://huggingface.co/HarukiP/Hitsune_Kumi_RVC/resolve/main/QUILL%20%28SOFT%29/Hitsune%20Kumi%20Cubialpha%20RVC%20-Quill-.index",
+              "note": "Hugging Face"
+            }
+          ]
+        },
+        {
+          "path": "voices/quill/Hitsune Kumi Cubialpha RVC -Quill-.pth",
+          "size_bytes": 57602900,
+          "sha256": "ed9862792902d5bd2f23910c76b979d3242da068045b042b7a91d86253f599a9",
+          "sources": [
+            {
+              "url": "https://huggingface.co/HarukiP/Hitsune_Kumi_RVC/resolve/main/QUILL%20%28SOFT%29/Hitsune%20Kumi%20Cubialpha%20RVC%20-Quill-.pth",
+              "note": "Hugging Face"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice-boyish",
+      "version": "RVC 48k",
+      "name": "Hitsune Kumi RVC -Boyish-",
+      "optional": true,
+      "required_by": "可选音色",
+      "license": "Cubialpha / Haruki-P · Hitsune Kumi ToS",
+      "files": [
+        {
+          "path": "voices/boyish/Hitsune Kumi Cubialpha RVC -Boyish-.pth",
+          "size_bytes": 57603363,
+          "sha256": "eccd89496834e843138e59d0212bea31c2bf05f334c6131bc64680dc7e6ee3c9",
+          "sources": [
+            {
+              "url": "https://huggingface.co/HarukiP/Hitsune_Kumi_RVC/resolve/main/BOYISH/Hitsune%20Kumi%20Cubialpha%20RVC%20-Boyish-.pth",
+              "note": "Hugging Face"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice-juan",
+      "version": "RVC 40k",
+      "name": "Juan RVC",
+      "optional": true,
+      "required_by": "可选音色",
+      "license": "Synthetic voice. Personal evaluation only. No general redistribution license verified.",
+      "files": [
+        {
+          "path": "voices/juan/Juan_200e_7800s.index",
+          "size_bytes": 106928499,
+          "sha256": "d5e2dc399d53d11e4a23ee1a528b3a437f72389a002d9d649a66b187dee7b3f3",
+          "sources": [
+            {
+              "url": "https://huggingface.co/emanuel-juan-rvc/juan-rvc/resolve/main/Juan.index",
+              "note": "Hugging Face"
+            }
+          ]
+        },
+        {
+          "path": "voices/juan/Juan_200e_7800s.pth",
+          "size_bytes": 55172901,
+          "sha256": "189132dfe149eb4fc1f3d1f7b312e2983ec6835b80782a0a1c5897cbf1e0df67",
+          "sources": [
+            {
+              "url": "https://huggingface.co/emanuel-juan-rvc/juan-rvc/resolve/main/Juan_200e_7800s.pth",
+              "note": "Hugging Face"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "msst-vocals", "version": "MelBandRoformer (kim), MSST 模型映射条目", "required": true,
       "name": "MelBand Roformer (kim) - 人声/伴奏分离",
       "required_by": "分离第一步",
@@ -96,6 +212,40 @@
             {"url": "https://huggingface.co/anchor-flux/demucs-htdemucs/resolve/main/htdemucs.th", "note": "Hugging Face 镜像仓库（MIT）"},
             {"url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th", "note": "Meta 官方原始源（境外站点，中国大陆常不可达）"}
           ]
+        }
+      ]
+    },
+    {
+      "id": "voice-narrator", "version": "200e_26200s", "optional": true,
+      "name": "Narrator 女声", "required_by": "可选音色",
+      "license": "vstalingrady/rvc-narrator · CC BY-NC-SA 4.0",
+      "files": [
+        {
+          "path": "voices/narrator/narrator_200e_26200s.pth", "size_bytes": 55175216,
+          "sha256": "a39ea1e84d31d1ad70e4af96a5335dff16142429bd53b4c0f53f52366638d73d",
+          "sources": [{"url":"https://huggingface.co/vstalingrady/rvc-narrator/resolve/main/narrator_200e_26200s.pth","note":"Hugging Face"}]
+        },
+        {
+          "path": "voices/narrator/narrator.index", "size_bytes": 31588619,
+          "sha256": "c6c6f9544612aa49dc14c8b003ab5188aa67178a0e3e7d99d87c263b6432f615",
+          "sources": [{"url":"https://huggingface.co/vstalingrady/rvc-narrator/resolve/main/narrator.index","note":"Hugging Face"}]
+        }
+      ]
+    },
+    {
+      "id": "voice-feiyu_v2", "version": "W61", "optional": true,
+      "name": "大肥鱼 v2", "required_by": "可选音色",
+      "license": "仅限个人非商业使用，详见作者说明。",
+      "files": [
+        {
+          "path": "voices/feiyu_v2/FeiyuVoice-RVC-v2.pth", "size_bytes": 55172901,
+          "sha256": "53a0b3aa0482a327e01281a91566a3ffc04ca8dd8c9b1d2d82b4927cfb981445",
+          "sources": [{"url":"https://huggingface.co/Esmerubphire/FeiyuVoice-RVC/resolve/main/FeiyuVoice-RVC-v2.pth","note":"Hugging Face"}]
+        },
+        {
+          "path": "voices/feiyu_v2/FeiyuVoice-RVC-v1.index", "size_bytes": 32004419,
+          "sha256": "3821de84cf7ad3e2be40475ee06c261da03be25b0583e571f568da2658a0732a",
+          "sources": [{"url":"https://huggingface.co/Esmerubphire/FeiyuVoice-RVC/resolve/main/FeiyuVoice-RVC-v1.index","note":"Hugging Face"}]
         }
       ]
     },

@@ -2,8 +2,25 @@
 
 ## 1. 怎么解压
 
-右键 `AI-Cover-Skill-v2.2-Final.zip` → 全部解压。得到一个 `AI-Cover-Skill` 文件夹，里面就是整个技能包。
+右键 `AI-Cover-Skill-v2.3.0.zip` → 全部解压。得到一个 `AI-Cover-Skill` 文件夹，里面就是整个技能包。
 **不要**在网盘/聊天窗口里直接"预览"，先解压到本地磁盘。
+
+## Windows 首次试听
+
+先安装 64 位 Python 3.11，解压到可写目录，例如 D:/AI-Cover-Skill。在项目根目录打开 PowerShell。首次安装需要联网，建议预留 5 GB 以上磁盘空间。无需 API 密钥。请先确认音频及音色的使用许可。
+
+将自己的授权音频放在项目根目录，文件名为 song.wav。音频至少 15 秒，开头应有人声。其他文件名可直接改命令中的输入路径。依次执行，安装失败时先解决报错。
+
+```powershell
+python scripts/install.py deps --mode lite
+./.venv/Scripts/python.exe scripts/install.py models --mode lite --voice quill --prefer-mirror
+./.venv/Scripts/python.exe scripts/doctor.py --scope lite --hash
+./.venv/Scripts/python.exe scripts/trial.py --input song.wav --start 0 --duration 15 --style 自然女声 --mode lite --out-dir trials/first
+```
+
+打开 `trials/first/quill_p+0/preview.wav` 试听，查看 `trials/first/trial_report.json`。第二次运行换一个新目录，例如 trials/second。若前奏较长，把 --start 后面的数字改成人声开始的秒数。自检中未选装的其他音色可以暂时跳过。在 Linux 或 macOS 上，将命令里的 ./.venv/Scripts/python.exe 换成 ./.venv/bin/python。
+
+想用大肥鱼时，将安装命令的 quill 换成 feiyu_v2，试听时将自然女声换成可爱憨厚。其余音色和歌词工具见[多音色与纠音](docs/LYRIC_REPAIR.md)。试听和整曲默认只标记可疑人声，[局部回退](docs/VOCAL_GUARD.md)需要另外提供时间对齐的可信干声。
 
 ## 2. 怎么在 Agent 里打开
 
