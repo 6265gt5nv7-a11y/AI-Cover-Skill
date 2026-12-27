@@ -60,6 +60,17 @@ python scripts/pipeline.py --input 歌.wav --out-dir out/01 --voice feiyu --pitc
 
 无独显 Lite 模式的内存瓶颈在 RVC 换声段（≈4.6 GB）；8 GB 内存以下的机器跑整曲会比较吃力。
 
+v3.0.2 网页版全新环境实测（Windows x64 / Python 3.13 / 无可用 GPU，全新空目录、不复用旧 .venv 与模型；按「请先阅读.txt」A 路线双击「启动翻唱.bat」）：
+
+| 步 | 本机实测 |
+|---|---|
+| 解压 + 双击「启动翻唱.bat」+ 网页起来 | 约 90 秒（`.venv-web` 32 MB，自动装 fastapi/uvicorn/pydantic） |
+| 装轻量依赖（`.venv`） | 约 9 分钟，1.5 GB |
+| 装模型 | 设 `SSL_CERT_FILE` 后 3–4 分钟，698 MB（6 个文件，含 demucs 80.2 MB 与音色模型） |
+| 试听 20 秒 | 2 分 13 秒，6 项验收全 PASS（-14.00 LUFS / -1.66 dBTP / crest 14.93 / 立体声 0.863） |
+
+> 三个必需的环境设置（详见 [AGENTS.md](AGENTS.md)「本机配置」）：`SSL_CERT_FILE` 指向 Git 的 `ca-bundle.crt`、`HF_HUB_OFFLINE=1`、先试 20 秒再整首（整首 298 秒分离 4–7 分钟，网页会连接超时）。
+
 中文图文教程见 [docs/QUICKSTART_CN.md](docs/QUICKSTART_CN.md)；模式对比与实测耗时见
 [docs/MODES.md](docs/MODES.md)；变更见 [CHANGELOG.md](CHANGELOG.md)；测试矩阵见
 [VERIFICATION.md](VERIFICATION.md)；给完全没参与开发的同学的入门见 [START_HERE.md](START_HERE.md)。

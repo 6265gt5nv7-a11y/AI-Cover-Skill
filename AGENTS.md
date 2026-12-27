@@ -21,3 +21,11 @@ SSL_CERT_FILE=C:\Program Files\Git\usr\ssl\certs\ca-bundle.crt
 - `HF_HUB_OFFLINE=1`：**实测分离 326 s → 30 s**（省掉 demucs 启动时连 huggingface.co 抓 htdemucs.yaml 的 5 次重试，推理本身两次都是 14 s）。
 - `SSL_CERT_FILE`：**不设会 `certificate verify failed: certificate has expired`**（Python 自带的证书库问题），指向 Git 自带的 ca-bundle.crt 即可通过，路径因机器而异；本机 `hf-mirror.com`/`pypi.org` 可用，`huggingface.co` 超时。
 - 模型目录必须是纯 ASCII 路径（faiss 的 C++ FileIOReader 读不了中文路径），否则 index 检索会降级（实测：中文路径 index 加载失败 → 移到 ASCII 路径后 ntotal 10132 成功）。
+
+### v3.0.2 网页版实测补充（全新空目录，Windows x64 / Python 3.13 / 无可用 GPU）
+
+按「请先阅读.txt」A 路线双击「启动翻唱.bat」在别的电脑上跑通，必须补这三条（三者的坑实测都可复现）：
+
+- `SSL_CERT_FILE` 指向 `C:\Program Files\Git\usr\ssl\certs\ca-bundle.crt`（**必须**）：不设 `hf-mirror.com` 会被判 `certificate has expired`（Python 的 certifi 不认 Let's Encrypt 新根），contentvec/rmvpe/音色模型全部下不下来，安装报「下载并校验模型未完成」；设了之后同一台机器 3–4 分钟下完 698 MB 并 SHA-256 通过。
+- `HF_HUB_OFFLINE=1`（**必须**）：不设 demucs 每次启动都去连 `huggingface.co` 做 HEAD，5 次重试全部超时白等；设了日志里这些重试全部消失。
+- 先试 20 秒再整首：整首 298 秒分离要约 4–7 分钟（进度 ~1.4 s/秒），网页/连接等不了会重置（`WinError 10054`）；先在「翻唱工作室」用试听片段（duration=20）跑通，2 分 13 秒、6 项验收全 PASS（-14.00 LUFS / -1.66 dBTP / crest 14.93 / 立体声 0.863）。
