@@ -33,3 +33,4 @@ __pycache__/
 /doctor_report.json
 /rec.json
 /tests/.dryrun_*/
+third_party/applio/rvc/models/

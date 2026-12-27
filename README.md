@@ -41,12 +41,27 @@ python scripts/trial.py --input 歌.wav --start 60 --duration 20 --voices feiyu 
 python scripts/pipeline.py --input 歌.wav --out-dir out/01 --voice feiyu --pitch 7 --mode auto --json out/01/report.json
 ```
 
+本机实测（Windows x64 / Python 3.13 / 无 NVIDIA GPU，Lite 全 CPU）：
+
+| 步 | 命令 | 本机实测 |
+|---|---|---|
+| ① 自检 | `doctor.py --json doctor_report.json` | 秒级 |
+| ② 装依赖 | `install.py deps --mode lite` | 1061 s，.venv 1.5 GB |
+| ③ 下模型 | `install.py models --mode lite --ids demucs-htdemucs --prefer-mirror` | 20 s，80.2 MB |
+| ④ 复检 | `doctor.py` | 秒级 |
+| ⑤ 分离 | `separate_lite.py --input 歌.wav --out-dir out/test` | 30 s（设 `HF_HUB_OFFLINE=1`）；不设 326 s |
+| 内存峰值 | 分离 1.4 GB；换声 4.6–4.9 GB（3 次重复）；整链同换声段 |
+
+无独显 Lite 模式的内存瓶颈在 RVC 换声段（≈4.6 GB）；8 GB 内存以下的机器跑整曲会比较吃力。
+
 中文图文教程见 [docs/QUICKSTART_CN.md](docs/QUICKSTART_CN.md)；模式对比与实测耗时见
 [docs/MODES.md](docs/MODES.md)；变更见 [CHANGELOG.md](CHANGELOG.md)；测试矩阵见
 [VERIFICATION.md](VERIFICATION.md)；给完全没参与开发的同学的入门见 [START_HERE.md](START_HERE.md)。
 
 > **本 ZIP 不是完全离线包**：依赖安装需 PyPI 镜像，模型获取需镜像下载或手动导入
 > （离线方案：`python scripts/install.py wheels --mode lite --platform win_amd64 --python-version 311 --out wheels` 打依赖快照 + 手动搬运 `models/assets/`，目标机 `python scripts/install.py offline-install --wheels wheels --mode lite`）。
+
+离线依赖快照（`install.py wheels --mode lite --platform win_amd64 --python-version 313`）：119 s / 403 MB / 83 文件；干净环境 `offline-install`：248 s / rc=0 / 1.5 GB / 86 包。⚠️ 注：wheels 快照按 `requirements-*.txt` 宽约束解析，与 `locks/` 的锁定版本有差异（numpy 2.5.5 vs 2.4.6 等）；要严格一致请走 online 安装。
 
 ## 三种模式
 
