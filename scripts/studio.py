@@ -326,6 +326,25 @@ def audio(key:str):
 
 
 if __name__ == "__main__":
-    if "--open" in sys.argv:
-        threading.Timer(1.6,webbrowser.open,args=("http://"+HOST,)).start()
-    uvicorn.run(app,host="127.0.0.1",port=7865,access_log=False)
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        for port in range(7865, 7876):
+            try:
+                listener.bind(("127.0.0.1", port))
+                break
+            except OSError:
+                if port == 7875:
+                    raise
+        HOST = f"127.0.0.1:{port}"
+        url = "http://" + HOST + "/"
+        print("本次工作室地址", url, flush=True)
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, access_log=False))
+        if "--open" in sys.argv:
+            def open_ready():
+                for _ in range(200):
+                    if server.started:
+                        webbrowser.open(url)
+                        return
+                    time.sleep(.1)
+            threading.Thread(target=open_ready, daemon=True).start()
+        server.run(sockets=[listener])

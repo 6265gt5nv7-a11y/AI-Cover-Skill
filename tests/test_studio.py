@@ -1,10 +1,12 @@
 """Read-only smoke checks for a running studio. No model download or inference."""
 import json
+import os
 import unittest
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:7865"
+PORT = int(os.environ.get("AI_COVER_TEST_PORT", "7865"))
+BASE = f"http://127.0.0.1:{PORT}"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
