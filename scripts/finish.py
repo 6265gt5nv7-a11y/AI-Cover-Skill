@@ -191,6 +191,7 @@ def main():
     for key in ("lead","inst","out-dir"):
         ap.add_argument("--"+key,type=Path,required=True)
     ap.add_argument("--source",type=Path)
+    ap.add_argument("--local-only", action="store_true", help="Edit a previously mixed pair without repeating K processing")
     ap.add_argument("--pitch",type=int,default=0)
     args = ap.parse_args()
     lead,s = sf.read(args.lead,always_2d=True)
@@ -199,7 +200,7 @@ def main():
         ap.error("Expected synchronized 44.1 kHz stems")
     info = plan(args,len(lead)/SR)
     info.update(finish=info["finish"] or "k",pitch=args.pitch,mix=MIX)
-    y,back = soften_tracks(lead,inst)
+    y,back = (lead,inst) if args.local_only else soften_tracks(lead,inst)
     for edit in info["edits"]:
         times = edit["times"]
         i,j = round(times[0]*SR),round(times[-1]*SR)

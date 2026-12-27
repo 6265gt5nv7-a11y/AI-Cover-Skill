@@ -34,3 +34,6 @@ __pycache__/
 /rec.json
 /tests/.dryrun_*/
 third_party/applio/rvc/models/
+
+.studio-python
+.studio/

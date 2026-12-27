@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>声屿 · AI 翻唱工作室</title><link rel="icon" href="/assets/icon.svg"><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script></head>
+<body>
+<aside>
+<div class="brand"><i data-i="logo"></i>声屿 <small>STUDIO</small></div>
+<nav><button data-nav="home" class="on"><i data-i="wave"></i>翻唱工作室</button><button data-nav="voices"><i data-i="mic"></i>音色库</button><button data-nav="history"><i data-i="folder"></i>我的作品</button></nav>
+<div class="spacer"></div>
+<div class="bottom"><button data-nav="setup"><i data-i="settings"></i>环境设置</button><button id="help"><i data-i="help"></i>新手指南</button></div>
+<div id="local"><em></em>本地运行 <small>v3.0</small></div>
+</aside>
+<main><header><div><h1 id="title">翻唱工作室</h1><p id="subtitle">选一首歌，换一种声音。</p></div><button class="status" data-nav="setup" id="status">正在检查环境…</button></header>
+<div id="warn" hidden></div>
+<section id="home">
+<div id="drop">
+<canvas id="art" aria-hidden="true"></canvas>
+<div id="empty"><h2>拖入一首歌，开始翻唱</h2><p>支持 MP3、WAV、FLAC · 最大 150 MB</p>
+<button class="primary" id="choose"><i data-i="upload"></i>选择歌曲</button></div>
+<div id="song" hidden>
+<div class="row"><b id="filename"></b><button class="link" id="replace">换一首</button></div>
+<audio id="original" controls></audio>
+<label>试听起点 <input type="range" id="offset" min="0" step=".1" value="0"><output id="clock">00:00</output></label>
+</div>
+<input hidden type="file" id="file" accept=".wav,.mp3,.flac">
+</div>
+<div class="row heading"><h2>选择音色</h2><button class="link" data-nav="voices">查看音色库 <i data-i="right"></i></button></div>
+<div id="cards" class="cards"></div>
+<div class="row heading"><h2>翻唱设置</h2><button class="link" id="advanced">高级设置 <i data-i="down"></i></button></div>
+<div class="options">
+<div><b>处理模式</b><div id="modes"><button data-mode="lite">轻量</button><button data-mode="standard">标准</button><button data-mode="pro">专业</button></div><p id="modehint"></p></div>
+<div class="switches">
+<label><span><b>柔和伴奏</b><p>减轻高频刺耳感，让人声更突出</p></span><input type="checkbox" id="soft" checked></label>
+<div class="row"><span><b>人声自然度检测</b><p>自动标记可能断音或失真的位置</p></span><small class="ok">已开启</small></div>
+</div>
+</div>
+<div id="extra" hidden><label>音高（半音）<input type="number" id="pitch" min="-12" max="12" value="3"></label><label>试听时长<select id="duration"><option>15</option><option selected>20</option><option>30</option></select> 秒</label><p>音高随音色自动推荐。试听后可在作品里做局部精修、异常回退和歌词辅助纠音。</p></div>
+<div class="actions"><span><i data-i="lock"></i>音频仅在本机处理</span><button id="preview"><i data-i="play"></i><span>试听 20 秒</span></button><button id="full" class="primary"><i data-i="wave"></i>完整翻唱</button></div>
+</section>
+<section hidden id="voices"><div class="cards" id="library"></div><p>点击音色选择，用你的歌曲生成专属试听。音色模型单独下载，请确认许可范围。</p><audio id="sample" hidden controls></audio><div id="voiceinfo"></div><button class="primary" data-nav="home">回到翻唱工作室</button></section>
+<section hidden id="history"><div id="works"></div></section>
+<section hidden id="setup"><div id="checks"></div><div id="installer" class="panel"><h2>选择需要的环境和音色</h2><select id="imode"><option value="lite">轻量 · CPU</option><option value="standard">标准 · 推荐 NVIDIA 显卡</option><option value="pro">专业 · 额外降噪</option></select><select id="ivoice"></select><p id="estimate"></p><button class="primary" id="install">安装所选项目</button><button id="refresh">重新检测</button></div><div class="panel"><h2>中文歌词辅助纠音</h2><p id="lyricStatus"></p><button id="lyricsModel">安装中文识别模型</button></div></section>
+<section hidden id="editor">
+<div class="panel"><div class="row"><b id="track"></b><a class="primary" id="download" download>下载 WAV</a></div>
+<p id="metrics"></p><div id="ab" class="row"><button id="before">A · 修改前</button><button id="after" class="on">B · 当前版本</button><button id="undo">撤销本次修改</button></div>
+<audio controls id="player"></audio><canvas id="waveform" height="120"></canvas>
+<div class="row wrap"><span>拖选波形，或输入起止秒数</span><label>从 <input id="from" type="number" min="0" step=".01"></label><label>到 <input id="to" type="number" min="0" step=".01"> 秒</label><button id="loop">试听选区</button></div>
+<div id="risks"></div></div>
+<div class="panel"><h2>局部精修</h2><div id="tools"></div><p id="editTip"></p>
+<label id="vowel" hidden>稳定元音结束于 <input type="number" step=".01" id="stable"> 秒</label>
+<div id="ref" hidden>对齐的备用人声 <select id="refList"></select><input type="file" accept=".wav,.flac" id="reference"></div>
+<input id="words" hidden placeholder="输入选区内的中文歌词" maxlength="120">
+<button class="primary" id="apply">生成新版本</button><button id="useSong">用这首歌继续翻唱</button></div>
+</section>
+<div id="progress" hidden role="status"><div class="row"><b id="step"></b><span id="elapsed"></span></div><div class="bar"></div><details><summary>查看运行记录</summary><pre id="logs"></pre></details></div>
+</main>
+<dialog id="guide"><h2>第一次使用声屿</h2><ol><li>打开「环境设置」，按提示安装。普通电脑选轻量，只下载想试的音色即可。</li><li>选择有使用权的歌曲，先播放原曲，把试听起点拖到有人唱的位置。</li><li>选一个音色，先试听再生成整首。处理中请保持启动窗口开启。</li><li>在「我的作品」里拖选波形做精修，切换 A/B 比较，满意后下载 WAV。</li></ol><p>结果和分轨保存在项目的 .studio 文件夹，清理前请先导出成品。</p><button class="primary" id="got">知道了</button></dialog>
+<div id="toast" role="alert" hidden></div>
+</body></html>

@@ -1,0 +1,48 @@
+"""Read-only smoke checks for a running studio. No model download or inference."""
+import json
+import unittest
+import urllib.error
+import urllib.request
+
+BASE = "http://127.0.0.1:7865"
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def get(path, **headers):
+    req = urllib.request.Request(BASE + path, headers=headers)
+    with opener.open(req, timeout=20) as res:
+        return res.read()
+
+
+class StudioTest(unittest.TestCase):
+    def test_assets(self):
+        page = get("/").decode()
+        self.assertIn('id="waveform"', page)
+        for file in ("icon.svg", "style.css", "app.js"):
+            self.assertTrue(get("/assets/" + file))
+
+    def test_local_boundary(self):
+        for path, headers in [("/api/status", {"Origin": "https://example.org"}),
+                              ("/api/job", {"Host": "example.org"})]:
+            with self.assertRaises(urllib.error.HTTPError) as exc:
+                get(path, **headers)
+            exc.exception.close()
+            self.assertEqual(exc.exception.code, 403)
+
+    def test_status(self):
+        status = json.loads(get("/api/status"))
+        self.assertEqual(set(status["modes"]), {"lite","standard","pro"})
+        self.assertEqual(len(status["voices"]), 5)
+
+    def test_history(self):
+        rows = json.loads(get("/api/history"))
+        for row in rows:
+            self.assertNotIn("lead", row)
+            self.assertGreater(row["seconds"], 0)
+        if rows:
+            header = get("/api/audio/" + rows[0]["id"], Range="bytes=0-11")
+            self.assertEqual(header[8:12], b"WAVE")
+
+
+if __name__ == "__main__":
+    unittest.main()
