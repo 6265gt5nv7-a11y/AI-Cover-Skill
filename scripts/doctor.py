@@ -164,7 +164,7 @@ def main() -> int:
     if selftest_exit(args, "doctor.py"):
         return 0
     report = {
-        "skill_version": "2.3.0",
+        "skill_version": "2.4.0",
         "os": platform.system(),
         "arch": platform.machine(),
         "python": platform.python_version(),

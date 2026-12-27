@@ -2,7 +2,7 @@
 
 ## 1. 怎么解压
 
-右键 `AI-Cover-Skill-v2.3.0.zip` → 全部解压。得到一个 `AI-Cover-Skill` 文件夹，里面就是整个技能包。
+右键 `AI-Cover-Skill-v2.4.0.zip` → 全部解压。得到一个 `AI-Cover-Skill` 文件夹，里面就是整个技能包。
 **不要**在网盘/聊天窗口里直接"预览"，先解压到本地磁盘。
 
 ## Windows 首次试听
@@ -66,3 +66,5 @@ python scripts/install.py deps --mode lite
 - 模型文件说明、许可与 SHA-256：`models/manifest.json`；第三方许可：`THIRD_PARTY_NOTICES.md`。
 - 不需要任何 API Key；生成物仅供个人学习自用。
 
+
+想复用柔和伴奏和自然转音，可以直接对智能体说「先用大肥鱼 K 版试听 17 秒，随后用 L 版处理试听里第 4 到 9 秒的整句。」按实际乐句换时间。见[操作示例](docs/FINISH.md)。

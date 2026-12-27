@@ -2,7 +2,7 @@
 """Documentation command audit v2.2: validate the REAL documented arguments.
 
 Every `python ...` command found in SKILL.md / README.md / START_HERE.md /
-docs/QUICKSTART_CN.md / docs/MODES.md (code fences AND inline code spans,
+docs/QUICKSTART_CN.md / docs/MODES.md / docs/FINISH.md (code fences AND inline code spans,
 including multi-line commands joined with a trailing backslash) is executed with
 its ORIGINAL arguments plus the environment flag AI_COVER_SELFTEST=1. Each CLI
 performs its real argparse parsing and then exits 0 printing the parsed
@@ -23,7 +23,7 @@ from pathlib import Path
 
 PKG = Path(__file__).resolve().parent.parent
 DOCS = [PKG / "SKILL.md", PKG / "README.md", PKG / "START_HERE.md",
-        PKG / "docs" / "QUICKSTART_CN.md", PKG / "docs" / "MODES.md"]
+        PKG / "docs" / "QUICKSTART_CN.md", PKG / "docs" / "MODES.md", PKG / "docs" / "FINISH.md"]
 
 PLACEHOLDER_PAT = re.compile(r"<[^>]+>|\.\.\.|路径")
 

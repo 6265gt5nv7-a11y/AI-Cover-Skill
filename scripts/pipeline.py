@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import finish
 from voice_presets import resolve
 from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
@@ -69,12 +70,15 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="机器可读报告输出路径")
     ap.add_argument("--style", help="自然、可爱、少年、磁性或清亮，自动选音色和参数")
     ap.add_argument("--safe-lead", help="同歌、同调、同音色且已对齐的可信干声，用于异常回退")
+    finish.add_options(ap)
     args = ap.parse_args()
 
     if selftest_exit(args, "pipeline.py"):
         return 0
 
+    finish.configure(args, ap)
     resolve(args, trial=False)
+    args.eq_flags = finish.mix_flags(args)
     args.mode = resolve_mode(args.mode)
     if args.mode == "lite" and not args.stems_dir and args.pitch % 12 != 0:
         print("提示: lite 模式片段较短，非八度 pitch 会移伴奏，属预期行为")
@@ -181,6 +185,11 @@ def main() -> int:
         inst_final = work / "mix" / "inst.wav"
         harm_final = work / "mix" / "harm.wav"
 
+    if args.finish:
+        folder = out / "finish"
+        steps.append(finish.prepare_command(args, folder, lead_src, lead, inst_final, args.pitch))
+        lead, inst_final = folder / "lead.wav", folder / "inst.wav"
+
     # 6) mix + master
     master = out / "master.wav"
     steps.append([py, "-B", str(SCRIPTS_DIR / "mix_master.py"), "--profile", args.mix_profile, *args.eq_flags,
@@ -198,8 +207,8 @@ def main() -> int:
     for cmd in steps:
         timing[str(cmd[2] if len(cmd) > 2 else cmd[1])] = run(cmd, args.dry_run, args.retries)
 
-    report = {"skill_version": "2.3.0", "dry_run": args.dry_run, "out_dir": str(out),
-              "mode": args.mode, "style": args.style, "voice": args.voice, "eq_flags": args.eq_flags,
+    report = {"skill_version": "2.4.0", "dry_run": args.dry_run, "out_dir": str(out),
+              "mode": args.mode, "style": args.style, "voice": args.voice, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags,
               "params": {k: getattr(args, k) for k in
                          ("pitch", "protect", "index_rate", "f0_method", "denoise", "target_lufs", "mix_profile", "clarity", "lead_gain")},
               "stages": list(timing.keys()),

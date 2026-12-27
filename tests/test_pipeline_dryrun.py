@@ -42,6 +42,8 @@ def main() -> int:
     rc = run_case("standard", ["--mode", "standard"], base)
     rc |= run_case("lite", ["--mode", "lite"],
                    base - {"separate.py"} | {"separate_lite.py"})
+    rc |= run_case("finish", ["--mode", "standard", "--finish", "l",
+                              "--legato", "2:4"], base | {"finish.py"})
     return rc
 
 

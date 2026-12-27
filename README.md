@@ -1,4 +1,4 @@
-﻿# AI-Cover-Skill v2.3.0
+﻿# AI-Cover-Skill v2.4.0
 
 首次使用请从 [解压和 15 秒试听](START_HERE.md) 开始。代码包不含歌曲、模型权重和 Python 环境。建议先用 Python 3.11 和 Lite 模式运行。
 
@@ -94,6 +94,8 @@ AI-Cover-Skill/
 本包代码 MIT；第三方代码许可见 THIRD_PARTY_NOTICES.md。模型与歌曲一律不含；
 词曲著作权归原作者，音色权重按各自许可，生成物仅限个人学习自用。
 
+
+**伴奏刺耳或转音断开？** 先试 `--finish k` 柔化伴奏，再选一整句用 `--finish l --legato 4:9` 保留原唱的气声与连音。详见[换歌复用和局部调整](docs/FINISH.md)。
 ## 从仓库开始使用
 
 本项目面向希望用自然语言指令完成本地音色转换的用户。建议在 Windows 和 Python 3.11 环境下先用短片段测试。只使用有权处理的音频与音色。

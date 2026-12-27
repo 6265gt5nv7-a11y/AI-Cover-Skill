@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import finish
 from voice_presets import resolve
 from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
@@ -62,11 +63,14 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="把报告写入该路径（JSON）")
     ap.add_argument("--style", help="自然、可爱、少年、磁性或清亮，自动选音色和参数")
     ap.add_argument("--safe-lead", help="同歌、同调、同音色且已对齐的可信干声，用于异常回退")
+    finish.add_options(ap)
     args = ap.parse_args()
 
     if selftest_exit(args, "trial.py"):
         return 0
+    finish.configure(args, ap)
     resolve(args, trial=True)
+    args.eq_flags = finish.mix_flags(args)
     args.mode = resolve_mode(args.mode)
 
     if args.safe_lead and ("," in args.voices or "," in args.pitch):
@@ -88,11 +92,19 @@ def main() -> int:
                 "--out", str(target), "--start", str(args.start), "--duration", str(args.duration)], args.retries):
             raise SystemExit("audio_prepare failed")
 
+    harm = "silence"
     # 2) separation (once), unless stems are provided
     if args.stems_dir:
         stems = Path(args.stems_dir)
         voc, inst = work / "vocals.wav", work / "instrumental.wav"
-        prepare(stems / voc.name, voc)
+        source = stems / voc.name
+        if args.mode == "standard" and args.finish:
+            if (stems / "Vocals.wav").exists():
+                source = stems / "Vocals.wav"
+            if (stems / "vocals_inst.wav").exists():
+                harm = work / "harm.wav"
+                prepare(stems / "vocals_inst.wav", harm)
+        prepare(source, voc)
         prepare(stems / inst.name, inst)
     elif args.mode == "lite":
         prepare(args.input, song)
@@ -113,10 +125,18 @@ def main() -> int:
         voc = sep_out / "clip" / "vocals.wav"
         inst = sep_out / "clip" / "instrumental.wav"
 
+        if args.finish:
+            kara = sep_out / "kara"
+            if run([py, "-B", str(SCRIPTS_DIR / "separate.py"), "karaoke", "--input",
+                    str(voc), "--out-dir", str(kara), "--python", py], args.retries):
+                raise SystemExit("karaoke separation failed")
+            voc = kara / "vocals" / "Vocals.wav"
+            harm = kara / "vocals" / "instrumental.wav"
+
     # 3) per candidate
     pitches = [int(x) for x in args.pitch.split(",")]
     voices = [x.strip() for x in args.voices.split(",")]
-    report = {"skill_version": "2.3.0", "mode": args.mode, "style": args.style, "voice": args.voices, "eq_flags": args.eq_flags, "start": args.start, "duration": args.duration,
+    report = {"skill_version": "2.4.0", "mode": args.mode, "style": args.style, "voice": args.voices, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags, "start": args.start, "duration": args.duration,
               "mix_profile": args.mix_profile, "clarity": args.clarity,
               "lead_gain": args.lead_gain, "candidates": []}
     for v in voices:
@@ -136,7 +156,7 @@ def main() -> int:
             rc = run([py, "-B", str(SCRIPTS_DIR / "audio_post.py"),
                       "--rvc", str(rvc_dir / "rvc_native.wav"),
                       "--source-vocal", str(voc), "--clarity", str(args.clarity),
-                      "--inst", str(inst), "--harm", "silence", "--out-dir", str(post_dir)],
+                      "--inst", str(inst), "--harm", str(harm), "--out-dir", str(post_dir)],
                      args.retries)
             if rc:
                 report["candidates"].append({"voice": v, "pitch": p, "status": "post_failed"})
@@ -160,12 +180,19 @@ def main() -> int:
                         "--outdir", str(backing)], args.retries):
                     report["candidates"].append({"voice": v, "pitch": p, "status": "shift_failed"})
                     continue
+            inst_final = backing / "inst.wav"
+            if args.finish:
+                folder = d / "finish"
+                if run(finish.prepare_command(args, folder, voc, lead, inst_final, p), 0):
+                    report["candidates"].append(dict(voice=v, pitch=p, status="finish_failed"))
+                    continue
+                lead, inst_final = folder / "lead.wav", folder / "inst.wav"
             rc = run([py, "-B", str(SCRIPTS_DIR / "mix_master.py"), "--profile", args.mix_profile, *args.eq_flags,
                       *(["--p", f"lead.gain_db={args.lead_gain}"] if args.lead_gain is not None else []),
                       "--out", str(preview),
-                      "--set", "inst=" + str(backing / "inst.wav"),
+                      "--set", "inst=" + str(inst_final),
                       "--set", "lead=" + str(lead),
-                      "--set", "harm=" + str(post_dir / "harm.wav")], args.retries)
+                      "--set", "harm=" + str(backing / "harm.wav")], args.retries)
             status = "ok" if rc == 0 else "mix_failed"
             entry = {"voice": v, "pitch": p, "status": status,
                      "vocal_guard": json.loads((guard / "guard.json").read_text(encoding="utf8")),
