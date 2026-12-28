@@ -69,3 +69,10 @@ main{margin-left:212px;padding:36px clamp(28px,5vw,90px) 40px;max-width:1480px}m
 #useReady{background:#312b27;color:#fff;border-color:#312b27}
 .actions button:disabled,.actions button.primary:disabled{opacity:1;background:#eae8e4;color:#77736f;box-shadow:none;cursor:not-allowed;border-color:transparent}
 @media(max-width:640px){#warn{padding:14px}.choices button{padding:8px 10px}.choices{width:100%}#warn .choices button{flex:1;white-space:nowrap}}
+.currentVoice{display:inline-block;margin-left:9px;padding:3px 8px;background:#e9f6ef;color:#207451;border-radius:8px;font-weight:600;vertical-align:middle}
+.voiceButtons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#voiceinfo .voiceButtons button{margin:0}
+#voiceinfo [data-sample]{color:#b23b18;background:#fff7f2;border-color:#ffe1cf}
+#sampleBox{padding:14px 20px;background:white;border:1px solid var(--edge);border-radius:16px;overflow-wrap:anywhere}
+#sample{margin:8px 0 0}
+@media(max-width:640px){#voiceinfo .voiceButtons{width:100%}#voiceinfo .voiceButtons button{flex:1}}

@@ -60,7 +60,7 @@ function go(page){
  for(const id in pages)$(id).hidden=id!==page;
  [$('title').textContent,$('subtitle').textContent]=pages[page];
  all('aside button').forEach(b=>b.classList.toggle('on',b.dataset.nav===(page==='editor'?'history':page)));
- if(page==='history')historyList();if(page==='voices')samples();
+ if(page==='history')historyList();if(page==='voices'){updateVoiceActions();samples()}
  if(page==='setup'){$('imode').value=mode;$('ivoice').value=voice;updateEstimate()}
  if(page==='home')updateMode();
  scrollTo(0,0);
@@ -116,6 +116,27 @@ function showNeeds(){
   }
  }
 }
+function updateVoiceActions(){
+ if(!config)return;
+ for(const button of all('[data-use]')){
+  const key=button.dataset.use,bytes=config.voices[key].bytes;
+  const current=!bytes&&key===voice;
+  const row=button.closest('.panel');
+  row.querySelector('.currentVoice').hidden=!current;
+  button.textContent=bytes?'下载音色 · '+mb(bytes):current?'返回工作室':'使用此音色';
+  button.setAttribute('aria-label',button.textContent+' · '+voices[key][0]);
+  button.onclick=()=>{
+   if(bytes){
+    go('setup');
+    $('ivoice').value=key;
+    updateEstimate();
+    return
+   }
+   if(voice!==key)selectVoice(key);
+   go('home')
+  }
+ }
+}
 function selectVoice(k){
  voice=k;$('ivoice').value=k;$('pitch').value=config?.voices[k].pitch??(k==='feiyu_v2'?3:0);
  all('[data-voice]').forEach(b=>{b.classList.toggle('on',b.dataset.voice===k);b.setAttribute('aria-pressed',String(b.dataset.voice===k))});updateMode()
@@ -137,13 +158,21 @@ function updateMode(){
   const missing=config.voices[b.dataset.voice].bytes;
   b.querySelector('.voiceState').hidden=!missing
  });
+ updateVoiceActions();
  updateEstimate()
 }
 for(const key of ['cards','library']){
  $(key).innerHTML=Object.entries(voices).map(([k,v])=>`<button class="voice" data-voice="${k}">${face(k)}<i class="tick">${icon('check')}</i>${v[0]}<small>${v[1]}</small><small class="voiceState" hidden>待安装</small></button>`).join('')
 }
 $('ivoice').innerHTML=Object.keys(voices).map(k=>'<option value="'+k+'">'+voices[k][0]+'</option>').join('');
-all('[data-voice]').forEach(b=>b.onclick=()=>{selectVoice(b.dataset.voice);if(activePage==='voices')toast('已选择 '+voices[voice][0])});
+all('[data-voice]').forEach(b=>b.onclick=()=>{
+ const key=b.dataset.voice;
+ if(activePage==='voices'&&config?.voices[key].bytes){
+  toast(voices[key][0]+' 尚未安装，请在下方点击「下载音色」查看详情');return
+ }
+ if(key!==voice)selectVoice(key);
+ if(activePage==='voices')toast('已选择 '+voices[voice][0]+'，返回工作室即可使用')
+});
 all('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;updateMode()});
 selectVoice(voice);
 async function detect(first=false){
@@ -153,8 +182,8 @@ async function detect(first=false){
   selectVoice(Object.keys(voices).find(k=>!config.voices[k].bytes)||voice)
  }
  $('checks').innerHTML='<div class="panel"><h2>本机检测</h2><p>网页 Python '+config.python+'　·　可用空间 '+config.disk+' GB　·　'+(config.gpu?'检测到 NVIDIA 显卡，整曲推荐标准模式':'普通电脑推荐轻量模式')+'</p><p>'+(config.rubber?'✓ FFmpeg 和变调连音组件可用':'部分变调功能需要带 rubberband 的 FFmpeg。Windows 可在终端运行 winget install Gyan.FFmpeg，安装后重启工作室。')+'</p></div>';
- $('voiceinfo').innerHTML=Object.keys(voices).map(k=>`<div class="panel">${face(k)}<span><b>${voices[k][0]}</b><p>${voices[k][4]}</p></span><button data-use="${k}">${config.voices[k].bytes?'安装 '+mb(config.voices[k].bytes):'去试唱'}</button></div>`).join('');
- all('[data-use]').forEach(b=>b.onclick=()=>{selectVoice(b.dataset.use);go(config.voices[voice].bytes?'setup':'home')});
+ $('voiceinfo').innerHTML=Object.keys(voices).map(k=>`<div class="panel">${face(k)}<span><b>${voices[k][0]}</b><small class="currentVoice" hidden>当前使用</small><p>${voices[k][4]}</p></span><div class="voiceButtons"><button data-use="${k}"></button></div></div>`).join('');
+ if(activePage==='voices')samples();
  $('lyricStatus').textContent=config.lyrics?'可选模型约 '+mb(config.lyrics):'中文识别模型已安装';
 
  updateMode()
@@ -318,16 +347,39 @@ async function historyList(){
  all('[data-work]').forEach(b=>b.onclick=()=>openWork(b.dataset.work))
 }
 let peaks=[],drag=null,stopAt=0;
+function syncSampleButtons(){
+ const audio=$('sample');
+ for(const btn of all('[data-sample]')){
+  const playing=btn.dataset.sample===audio.dataset.id&&!audio.paused;
+  btn.textContent=playing?'暂停播放':'试听作品';
+  const key=btn.parentElement.querySelector('[data-use]').dataset.use;
+  btn.setAttribute('aria-label',btn.textContent+' · '+voices[key][0])
+ }
+}
+$('sample').onplay=$('sample').onpause=$('sample').onended=syncSampleButtons;
 async function samples(){
  const list=await request('history');
  all('[data-sample]').forEach(b=>b.remove());
  for(const b of all('[data-use]')){
   const r=list.find(x=>x.voice===b.dataset.use);
   if(!r)continue;
-  const btn=document.createElement('button');btn.dataset.sample=r.id;btn.textContent='听作品';
-  btn.onclick=()=>{const a=$('sample');a.hidden=false;a.src='/api/audio/'+r.id;a.play()};
+  const btn=document.createElement('button');
+  btn.dataset.sample=r.id;
+  btn.textContent='试听作品';
+  btn.setAttribute('aria-label','试听作品 · '+voices[r.voice][0]);
+  btn.onclick=async()=>{
+   const a=$('sample');
+   if(a.dataset.id===r.id&&!a.paused){a.pause();return}
+   if(a.dataset.id!==r.id){
+    a.pause();a.dataset.id=r.id;a.src='/api/audio/'+r.id;
+    $('sampleName').textContent=voices[r.voice][0]+' · '+r.name;
+   }
+   $('sampleBox').hidden=false;
+   try{await a.play()}catch(e){if(e.name!=='AbortError')toast('作品暂时无法播放，请在「我的作品」中检查文件')}
+  };
   b.before(btn)
  }
+ syncSampleButtons()
 }
 $('refList').onchange=()=>{$('reference').hidden=!!$('refList').value};
 function openWork(id){
