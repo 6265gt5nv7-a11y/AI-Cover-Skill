@@ -18,6 +18,7 @@ Outputs: out/<model>/<name>/vocals.wav and no_vocals.wav
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -79,7 +80,12 @@ def main() -> int:
     print("  $ " + " ".join(cmd))
     if args.dry_run:
         return 0
-    r = subprocess.run(cmd)
+    # Demucs 4.1 probes Hugging Face before using the installed torch checkpoint.
+    # Restrict only this inference subprocess, leaving explicit installs online.
+    child_env = os.environ.copy()
+    if args.model == "htdemucs":
+        child_env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+    r = subprocess.run(cmd, env=child_env)
     if r.returncode != 0:
         raise SystemExit("demucs failed (exit %d)" % r.returncode)
     out = Path(args.out_dir) / args.model / (Path(args.input).stem)

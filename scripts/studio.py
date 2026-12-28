@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from _paths import PKG_ROOT as ROOT, models_dir, manifest, physical_nvidia_gpu, venv_python_path
 from install import MODES
 from voice_presets import PRESETS
+import studio_progress as progress
 
 DATA = ROOT / ".studio"
 DATA.mkdir(exist_ok=True)
@@ -153,6 +154,7 @@ class Task(BaseModel):
     start: float = Field(0, ge=0, le=1800)
     end: float = Field(0, ge=0, le=1800)
     stable: float = Field(0, ge=0, le=1800)
+    seconds: float = Field(0, ge=0, le=1801)
     duration: float = Field(20, ge=15, le=30)
     pitch: int = Field(0, ge=-12, le=12)
     soft: bool = True
@@ -160,7 +162,7 @@ class Task(BaseModel):
 
 
 def run(folder, label, script, *args, py=None):
-    job.update(stage=label)
+    progress.begin(job, label, script)
     cmd = [py or runtime(), "-B", str(ROOT/"scripts"/(script+".py")), *map(str,args)]
     with (folder/"run.log").open("a", encoding="utf8") as log:
         with subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
@@ -168,11 +170,7 @@ def run(folder, label, script, *args, py=None):
             for line in proc.stdout:
                 log.write(line)
                 log.flush()
-                for token,stage in [("separate", "分离人声与伴奏"), ("rvc_convert", "转换音色"),
-                                    ("audio_post", "对齐人声"), ("shift.py", "调整音高"),
-                                    ("finish.py","柔化伴奏"), ("mix_master","混音与母带"), ("verify_mix","检查成品")]:
-                    if token in line and ".py" in line and script in ("trial","pipeline"):
-                        job.update(stage=stage)
+                progress.observe(job, line)
             if proc.wait():
                 raise ValueError(label+"未完成，请查看运行记录")
 
@@ -272,11 +270,13 @@ def execute(folder,t):
             info.update(id=folder.name,created=int(time.time()),action=t.action,
                         events=read(folder/"check/guard.json")["events"],
                         seconds=stats["seconds"],lufs=stats["lufs"],peak=stats["true_peak_db"])
+            info["runtime_s"] = round(time.monotonic()-job["started"], 1)
             save(folder/"result.json",info)
-        job.update(state="done",stage="完成")
+        job.update(state="done",stage="完成", percent=100)
     except Exception as e:
         job.update(state="error",stage=str(e)[:260])
     finally:
+        job["ended"] = time.monotonic()
         lock.release()
 
 
@@ -290,9 +290,9 @@ def submit(t:Task):
     try:
         folder.mkdir()
         job.clear()
-        job.update(id=folder.name,action=t.action,state="running",stage="正在准备")
+        job.update(progress.initial(folder.name, t))
         threading.Thread(target=execute,args=(folder,t),daemon=True).start()
-        return dict(job)
+        return progress.snapshot(job)
     except Exception:
         lock.release()
         raise
@@ -300,13 +300,13 @@ def submit(t:Task):
 
 @app.get("/api/job")
 def current():
-    return dict(job)
+    return progress.snapshot(job)
 
 
 @app.get("/api/history")
 def history():
     fields = ("id","name","voice","created","seconds","action","kind","parent","events",
-              "start","mode","song","pitch","soft","lufs","peak","changes")
+              "start","mode","song","pitch","soft","lufs","peak","changes","runtime_s")
     rows = [read(f) for f in DATA.glob("*/result.json")]
     return [{k:row.get(k) for k in fields} for row in sorted(rows,key=lambda x:-x["created"])]
 

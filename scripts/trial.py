@@ -136,7 +136,7 @@ def main() -> int:
     # 3) per candidate
     pitches = [int(x) for x in args.pitch.split(",")]
     voices = [x.strip() for x in args.voices.split(",")]
-    report = {"skill_version": "3.0.3", "mode": args.mode, "style": args.style, "voice": args.voices, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags, "start": args.start, "duration": args.duration,
+    report = {"skill_version": "3.1.0", "mode": args.mode, "style": args.style, "voice": args.voices, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags, "start": args.start, "duration": args.duration,
               "mix_profile": args.mix_profile, "clarity": args.clarity,
               "lead_gain": args.lead_gain, "candidates": []}
     for v in voices:

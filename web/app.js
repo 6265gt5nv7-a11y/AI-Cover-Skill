@@ -75,6 +75,7 @@ function selectVoice(k){
  all('[data-voice]').forEach(b=>{b.classList.toggle('on',b.dataset.voice===k);b.setAttribute('aria-pressed',String(b.dataset.voice===k))});updateMode()
 }
 function updateMode(){
+ forecast();
  $('imode').value=mode;
  all('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
  $('modehint').textContent={lite:'普通电脑也能跑，适合先试一段',standard:'分离主唱与和声，适合制作整曲',pro:'整曲额外降噪，试听采用标准模式'}[mode];
@@ -131,6 +132,7 @@ function setSong(id,name,time){
  original.src='/api/audio/'+id;
 }
 function adjust(){
+ forecast();
  const len=Math.min(+$('duration').value,Math.floor(original.duration||30));
  offset.max=Math.max(0,(original.duration||0)-len);
  $('preview').querySelector('span').textContent='试听 '+len+' 秒';
@@ -157,20 +159,87 @@ async function submit(data){
  original.pause();player.pause();setBusy(true);
  try{const j=await request('task',data);watch(j)}catch(e){setBusy(false);throw e}
 }
+// Typical duration ranges, calibrated with recent runs on this computer.
+function estimate(action,seconds,selected){
+ const length=Number(seconds);
+ if(!length||!['preview','full'].includes(action))return null;
+ const samples=items.filter(r=>r.action===action&&r.mode===selected&&r.runtime_s>0&&
+  r.seconds>=length*.65&&r.seconds<=length*1.55).slice(0,5)
+  .map(r=>r.runtime_s*length/r.seconds).sort((a,b)=>a-b);
+ if(samples.length){
+  const mid=samples[Math.floor(samples.length/2)];
+  return {low:mid*.75,high:mid*1.5,local:true}
+ }
+ const scale=selected==='lite'?1:selected==='standard'?1.35:1.5;
+ return {low:(14+length*1.5)*scale,high:(55+length*5)*scale,local:false}
+}
+function rangeText(low,high){
+ if(high<90)return Math.max(5,Math.floor(low/5)*5)+'–'+Math.ceil(high/5)*5+' 秒';
+ const a=Math.max(.5,Math.floor(low/30)/2),b=Math.ceil(high/30)/2;
+ return (a===b?a:a+'–'+b)+' 分钟'
+}
+function forecast(){
+ const chosen=+$('duration').value;
+ const len=Math.min(chosen,Math.floor($('original').duration||chosen));
+ const preview=estimate('preview',len,mode);
+ const full=estimate('full',$('original').duration,mode);
+ const parts=[];
+ if(len>=15&&preview)parts.push('试听 '+len+' 秒预计 '+rangeText(preview.low,preview.high)+(preview.local?'（本机估算）':''));
+ if(full)parts.push('整曲预计 '+rangeText(full.low,full.high)+(full.local?'（本机估算）':''));
+ $('forecast').textContent=parts.join('　·　')+(preview?.local||full?.local?'':'　首次运行可能更久')
+}
+function showJob(j){
+ const elapsed=j.elapsed||0,pct=j.percent;
+ $('step').textContent=j.stage;
+ $('elapsed').textContent='已用 '+clock(elapsed);
+ $('stageTime').textContent='本步骤 '+clock(j.stageSeconds||0);
+ const meter=$('meter'),known=Number.isFinite(pct);
+ meter.classList.toggle('moving',!known);
+ if(known)meter.setAttribute('aria-valuenow',pct);else meter.removeAttribute('aria-valuenow');
+ $('fill').style.width=known?pct+'%':'0';
+ const est=estimate(j.action,j.seconds,j.mode);
+ const overdue=est&&elapsed>=est.high;
+ let hint='任务正在本机运行，可以切换页面。请保持启动窗口开启。';
+ let eta='按实际步骤更新';
+ if(est&&known){
+  const left=1-pct/100;
+  const high=Math.max(est.high*left*.65,Math.min(est.high-elapsed,est.high*left*1.4));
+  const low=Math.max(est.low*left*.5,Math.min(est.low-elapsed,est.low*left));
+  eta='约 '+pct+'%　'+(overdue?'已超过预估时间':high<15?'预计剩余不到 15 秒':'预计剩余 '+rangeText(low,high));
+  if(overdue)hint='尚未收到完成或失败通知，已超出预计时长。可以展开运行记录查看详情。'
+ }else if(['install','lyrics_model'].includes(j.action))eta='安装用时取决于网络速度';
+ if(j.quiet>=60)hint='已 '+clock(j.quiet)+' 没有新日志，后台任务尚未退出。可展开运行记录检查当前步骤。';
+ if(j.state==='error'){eta='未完成';hint='请展开运行记录查看原因。'}
+ $('eta').textContent=eta;$('activity').textContent=hint
+}
 function watch(j){
- const start=Date.now();setBusy(true);$('progress').hidden=false;$('progress').className='';$('logs').textContent='';
- $('progress').querySelector('details').open=false;
+ clearTimeout(monitor);
+ const id=j.id;setBusy(true);$('progress').hidden=false;$('progress').className='';$('logs').textContent='';
+ $('progress').querySelector('details').open=false;showJob(j);
  async function tick(){
   try{
-   j=await request('job');$('step').textContent=j.stage;$('elapsed').textContent=clock((Date.now()-start)/1000);
-   if($('progress').querySelector('details').open||j.state==='error')$('logs').textContent=await (await fetch('/api/log/'+j.id)).text();
-   if(j.state==='running'){monitor=setTimeout(tick,1250);return}
-   setBusy(false);
-   if(j.state==='error'){$('progress').className='error';toast('操作未完成，展开运行记录查看原因');return}
-   $('progress').hidden=true;
-   if(['install','lyrics_model'].includes(j.action)){await detect();toast('安装完成，已重新检测');if(ready())go('home')}
-   else{items=await request('history');openWork(j.id)}
-  }catch(e){setBusy(false);$('progress').hidden=true;toast(e.message)}
+   j=await request('job');
+  }catch(e){
+   $('activity').textContent='暂时无法连接本地服务，正在重试。请检查启动窗口，无需重复提交。';
+   monitor=setTimeout(tick,3000);return
+  }
+  if(j.id!==id){
+   setBusy(false);$('progress').hidden=true;
+   if(j.state==='running')watch(j);else toast('任务状态已变更，请在我的作品中查看结果');
+   return
+  }
+  showJob(j);
+  if($('progress').querySelector('details').open||j.state==='error'){
+   fetch('/api/log/'+id).then(r=>r.text()).then(text=>{
+    if(j.id===id){$('logs').textContent=text;$('logs').scrollTop=$('logs').scrollHeight}
+   }).catch(()=>{})
+  }
+  if(j.state==='running'){monitor=setTimeout(tick,1000);return}
+  setBusy(false);
+  if(j.state==='error'){$('progress').className='error';return}
+  $('progress').hidden=true;
+  if(['install','lyrics_model'].includes(j.action)){await detect();toast('安装完成，已重新检测');if(ready())go('home')}
+  else{items=await request('history');forecast();openWork(j.id)}
  }
  tick()
 }
@@ -181,7 +250,7 @@ function generate(preview){
  if(preview&&original.duration<15)return toast('试听需要至少 15 秒，可以选择完整翻唱');
  const pitch=+$('pitch').value;
  if(!Number.isInteger(pitch)||Math.abs(pitch)>12)return toast('音高请填写 −12 至 12 的整数');
- submit({action:preview?'preview':'full',song,voice,mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
+ submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
 }
 $('preview').onclick=()=>generate(true);$('full').onclick=()=>generate(false);
 async function historyList(){
@@ -281,4 +350,4 @@ $('apply').onclick=async()=>{
  const reference=$('ref').hidden?'':$('refList').value||await upload($('reference').files[0]);
  submit({action:tool,parent:item.id,start,end,stable,reference,text})
 };
-(async()=>{await detect(true);const j=await request('job');if(j.state==='running')watch(j);if(!ready())go('setup')})();
+(async()=>{items=await request('history');await detect(true);const j=await request('job');if(j.state==='running')watch(j);if(!ready()&&!busy)go('setup')})();

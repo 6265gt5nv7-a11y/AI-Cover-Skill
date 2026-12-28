@@ -17,7 +17,7 @@ main{margin-left:212px;padding:36px clamp(28px,5vw,90px) 40px;max-width:1480px}m
 #modes{display:flex;padding:4px;border-radius:12px;background:#f5f4f1;margin:12px 0 8px}#modes button{flex:1;border:0;color:#716c66;background:none;padding:7px 4px;font-weight:500;border-radius:9px}#modes button.on{box-shadow:0 2px 5px #30200912;background:white;color:var(--orange);font-weight:700}
 .actions{margin-top:24px;justify-content:flex-end}.actions>span{margin-right:auto}.actions>span svg{width:16px}.actions button{padding:14px 26px;font-size:16px}.actions button span{color:inherit;font:inherit}.actions .primary{min-width:190px}
 .panel,#extra,#progress,.work,#warn{margin-block:16px}.panel p,#voices p,.panel h2,#extra p{margin-block:9px}.panel button,.panel select,#extra label{margin:6px 9px 6px 0}input[type=number],input[type=text],#words,select{padding:9px;border:1px solid #dedbd7;border-radius:9px;background:white;max-width:100%}input[type=number]{width:86px}#words{width:100%;margin:12px 0}
-#progress{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 32px #34190814}.bar{height:5px;background:linear-gradient(110deg,#ffb75d,#fa532a,#ffe1bd,#ffb75d);background-size:240% 100%;animation:run 2s linear infinite;border-radius:6px;margin:12px 0}@keyframes run{to{background-position:240%}}#progress.error .bar{display:none}summary{cursor:pointer;color:var(--sub);font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto}
+#progress{position:sticky;bottom:12px;z-index:2;box-shadow:0 6px 32px #34190814}.bar.moving{height:8px;background:linear-gradient(110deg,#ffb75d,#fa532a,#ffe1bd,#ffb75d);background-size:240% 100%;animation:run 2s linear infinite;border-radius:6px;margin:12px 0}@keyframes run{to{background-position:240%}}#progress.error .bar{display:none}summary{cursor:pointer;color:var(--sub);font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto}
 #toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);border-radius:14px;padding:14px 22px;background:#292623;color:white;z-index:5;width:max-content;max-width:90%}#warn{background:#fff3da;cursor:pointer}dialog{border:0;border-radius:24px;padding:32px;width:min(460px,94vw);color:var(--ink)}dialog::backdrop{background:#1e151060;backdrop-filter:blur(4px)}li{margin:14px 0}ol{padding-left:22px}dialog button{margin-top:20px}
 #voiceinfo>div{display:flex;align-items:center;justify-content:space-between;margin-block:12px;gap:14px}#voiceinfo span,.work span{flex:1;min-width:0;overflow-wrap:anywhere}#waveform{width:100%;height:120px;cursor:crosshair;touch-action:none;background:#f8f7f4;border-radius:12px;margin-bottom:12px}.wrap{flex-wrap:wrap}.panel a{min-width:max-content}#ab{justify-content:flex-start}#ab button{margin-right:0}#undo{margin-left:auto}#risks{margin-top:12px}#ref{margin:10px 0}#ref input{max-width:100%}#tools{display:flex;flex-wrap:wrap}#setup a{color:#bc451a}#works .face,#voiceinfo .face{width:55px;height:55px;flex-shrink:0;margin:0}
 @media(min-width:1692px){main{margin-left:calc(50vw - 634px)}}
@@ -46,3 +46,14 @@ main{margin-left:212px;padding:36px clamp(28px,5vw,90px) 40px;max-width:1480px}m
  main{padding-top:14px}#voiceinfo>div{flex-wrap:wrap;gap:7px}#voiceinfo .face{display:none}
  #voiceinfo button{padding:7px;margin:0}#voiceinfo span{min-width:105px}
 }
+
+#forecast{margin:16px 0 0;font-size:13px;text-align:right;color:#756456}
+#progress{position:fixed;bottom:18px;right:24px;width:min(500px,calc(100vw - 32px));z-index:9;box-shadow:0 8px 42px #44231225;border:1px solid #f2cdb4;padding:18px 22px;margin:0}
+#step{font-size:16px}#elapsed,#stageTime{font-variant-numeric:tabular-nums;color:var(--sub)}
+.bar{height:8px;background:#f3eae4;overflow:hidden;border-radius:8px;margin:13px 0 10px}
+#fill{background:linear-gradient(90deg,#ff9c46,#f35229);height:100%;border-radius:8px;transition:width .45s ease-out}
+#eta{color:#bf451f}#activity{font-size:13px;margin:6px 0}
+#progress.error{position:static;width:auto;margin:16px 0}
+#progress.error #step{overflow-wrap:anywhere}
+@media(max-width:640px){#progress{right:16px;bottom:12px;padding:14px}#forecast{text-align:left}}
+@media(prefers-reduced-motion:reduce){.bar.moving{animation:none}#fill{transition:none}}
