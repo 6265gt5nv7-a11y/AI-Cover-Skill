@@ -27,6 +27,17 @@
 | FeiyuVoice-RVC（大肥鱼） | modelscope.cn / huggingface.co（Esmerubphire） | 作者声明：自用随意、不可商用 |
 | Wakaba Mutsumi RVC（若叶睦） | huggingface.co/TogetsuDo/mutsumi-rvc | 非官方社区模型，与角色/版权方无关；仅限个人使用 |
 
+## 网页音色的使用范围
+
+以下摘要依据[项目音色目录](scripts/voices_catalog.json)整理。使用前请查看作者当前条款，尤其是对公开演示、商业用途和再分发的限制。
+
+| 音色 | 模型出处 | 项目记录的使用说明 |
+| --- | --- | --- |
+| 大肥鱼 v2 | [Esmerubphire](https://huggingface.co/Esmerubphire/FeiyuVoice-RVC) | 仅限个人非商业使用 |
+| Quill、Boyish | [Haruki-P / Cubialpha](https://huggingface.co/HarukiP/Hitsune_Kumi_RVC) | 遵循 Hitsune Kumi 使用条款 |
+| Narrator | [vstalingrady](https://huggingface.co/vstalingrady/rvc-narrator) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
+| Juan | [emanuel-juan-rvc](https://huggingface.co/emanuel-juan-rvc/juan-rvc) | 仅供个人评估，未核实一般再分发许可 |
+
 ## 运行期依赖库
 
 numpy / scipy / soundfile / pyloudnorm / pedalboard / soxr / librosa / torch /
@@ -35,9 +46,6 @@ ml_collections / beartype / rotary_embedding_torch / demucs（MIT，Meta，Lite 
 htdemucs 权重自动下载自 dl.fbaipublicfiles.com）/ noisereduce（MIT）等，
 由用户经 pip 安装，各依其许可。
 
-## 责任声明
+## 项目发布范围
 
-- 本包不提供、不引导获取任何受版权保护的歌曲音频。
-- 使用任何音色权重生成的音频仅限个人学习与自用；公开发布需自行取得词曲著作权人
-  与音色模型作者的授权。
-- 本包维护者不对使用者违反上述许可的行为承担责任。
+仓库不提供歌曲、伴奏、翻唱成品或模型权重。课程测试中的素材信息仅用于记录来源和方法。项目代码许可不授予上述素材的使用权。请按各项许可使用，未确认相应授权前请勿公开传播或商用。

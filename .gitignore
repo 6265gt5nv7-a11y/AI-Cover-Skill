@@ -37,3 +37,10 @@ third_party/applio/rvc/models/
 
 .studio-python
 .studio/
+*.aac
+*.opus
+*.aiff
+*.wma
+*.mp4
+*.webm
+*.mov
