@@ -7,10 +7,10 @@
 <nav><button data-nav="home" class="on"><i data-i="wave"></i>翻唱工作室</button><button data-nav="voices"><i data-i="mic"></i>音色库</button><button data-nav="history"><i data-i="folder"></i>我的作品</button></nav>
 <div class="spacer"></div>
 <div class="bottom"><button data-nav="setup"><i data-i="settings"></i>环境设置</button><button id="help"><i data-i="help"></i>新手指南</button></div>
-<div id="local"><em></em>本地运行 <small>v3.1.0</small></div>
+<div id="local"><em></em>本地运行 <small>v3.1.1</small></div>
 </aside>
 <main><header><div><h1 id="title">翻唱工作室</h1><p id="subtitle">选一首歌，换一种声音。</p></div><button class="status" data-nav="setup" id="status">正在检查环境…</button></header>
-<div id="warn" hidden></div>
+
 <section id="home">
 <div id="drop">
 <canvas id="art" aria-hidden="true"></canvas>
@@ -33,13 +33,17 @@
 <div class="row"><span><b>人声自然度检测</b><p>自动标记可能断音或失真的位置</p></span><small class="ok">已开启</small></div>
 </div>
 </div>
+<div id="warn" hidden>
+<div role="status"><strong id="needsTitle"></strong><p id="needsText"></p></div>
+<div class="choices"><button id="useReady" hidden></button><button id="viewSetup">查看安装选项</button></div>
+</div>
 <div id="extra" hidden><label>音高（半音）<input type="number" id="pitch" min="-12" max="12" value="3"></label><label>试听时长<select id="duration"><option>15</option><option selected>20</option><option>30</option></select> 秒</label><p>音高随音色自动推荐。试听后可在作品里做局部精修、异常回退和歌词辅助纠音。</p></div>
 <p id="forecast" aria-live="polite"></p>
-<div class="actions"><span><i data-i="lock"></i>音频仅在本机处理</span><button id="preview"><i data-i="play"></i><span>试听 20 秒</span></button><button id="full" class="primary"><i data-i="wave"></i>完整翻唱</button></div>
+<div class="actions"><span><i data-i="lock"></i>音频仅在本机处理</span><button id="preview" disabled><i data-i="play"></i><span>试听 20 秒</span></button><button id="full" class="primary" disabled><i data-i="wave"></i>完整翻唱</button></div>
 </section>
 <section hidden id="voices"><div class="cards" id="library"></div><p>点击音色选择，用你的歌曲生成专属试听。音色模型单独下载，请核对作者许可。「听作品」只播放你在本机生成的作品。</p><audio id="sample" hidden controls></audio><div id="voiceinfo"></div><button class="primary" data-nav="home">回到翻唱工作室</button></section>
 <section hidden id="history"><div id="works"></div></section>
-<section hidden id="setup"><div id="checks"></div><div id="installer" class="panel"><h2>选择需要的环境和音色</h2><select id="imode"><option value="lite">轻量 · CPU</option><option value="standard">标准 · 推荐 NVIDIA 显卡</option><option value="pro">专业 · 额外降噪</option></select><select id="ivoice"></select><p id="estimate"></p><button class="primary" id="install">安装所选项目</button><button id="refresh">重新检测</button></div><div class="panel"><h2>中文歌词辅助纠音</h2><p id="lyricStatus"></p><button id="lyricsModel">安装中文识别模型</button></div></section>
+<section hidden id="setup"><div id="checks"></div><div id="installer" class="panel"><h2>选择需要的环境和音色</h2><select id="imode"><option value="lite">轻量 · CPU</option><option value="standard">标准 · 推荐 NVIDIA 显卡</option><option value="pro">专业 · 额外降噪</option></select><select id="ivoice"></select><p id="estimate"></p><button class="primary" id="install" disabled>安装所选项目</button><button id="refresh">重新检测</button><button data-nav="home">返回工作室</button></div><div class="panel"><h2>中文歌词辅助纠音</h2><p id="lyricStatus"></p><button id="lyricsModel">安装中文识别模型</button></div></section>
 <section hidden id="editor">
 <div class="panel"><div class="row"><b id="track"></b><a class="primary" id="download" download>下载 WAV</a></div>
 <p id="metrics"></p><div id="ab" class="row"><button id="before">A · 修改前</button><button id="after" class="on">B · 当前版本</button><button id="undo">撤销本次修改</button></div>

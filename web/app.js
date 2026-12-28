@@ -61,15 +61,61 @@ function go(page){
  [$('title').textContent,$('subtitle').textContent]=pages[page];
  all('aside button').forEach(b=>b.classList.toggle('on',b.dataset.nav===(page==='editor'?'history':page)));
  if(page==='history')historyList();if(page==='voices')samples();
- if(page==='setup')updateEstimate();
- $('warn').hidden=page!=='home'||ready();
+ if(page==='setup'){$('imode').value=mode;$('ivoice').value=voice;updateEstimate()}
+ if(page==='home')updateMode();
  scrollTo(0,0);
 }
 all('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
 $('help').onclick=()=>$('guide').showModal();$('got').onclick=()=>$('guide').close();
-$('warn').onclick=()=>go('setup');
+$('viewSetup').onclick=()=>go('setup');
 $('advanced').onclick=()=>{$('extra').hidden=!$('extra').hidden};
-function ready(){return config&&!config.modes[mode].deps.length&&!config.modes[mode].bytes&&!config.voices[voice].bytes}
+const modeNames={lite:'轻量',standard:'标准',pro:'专业'};
+const mb=b=>Math.ceil(b/1e6)+' MB';
+const previewMode=m=>m==='pro'?'standard':m;
+function modeReady(m){
+ const entry=config?.modes[m];
+ return !!entry&&!entry.deps.length&&!entry.bytes
+}
+function ready(m=mode,k=voice){return modeReady(m)&&config.voices[k]?.bytes===0}
+function availableChoice(){
+ if(!config)return null;
+ const m=[mode,'lite','standard','pro'].find(modeReady);
+ const k=[voice,...Object.keys(voices)].find(key=>config.voices[key]?.bytes===0);
+ return m&&k?{mode:m,voice:k}:null
+}
+function updateActions(){
+ $('preview').disabled=busy||!ready(previewMode(mode));
+ $('full').disabled=busy||!ready();
+ $('install').disabled=busy||!config;
+ $('lyricsModel').disabled=busy||!config?.lyrics;
+ $('forecast').hidden=!ready(previewMode(mode))&&!ready()
+}
+function showNeeds(){
+ const panel=$('warn');
+ panel.hidden=!config||ready();
+ if(panel.hidden)return;
+ const m=config.modes[mode],v=config.voices[voice],needs=[];
+ if(m.deps.length)needs.push(m.deps.length+' 项依赖');
+ if(m.bytes)needs.push('分离模型约 '+mb(m.bytes));
+ if(v.bytes)needs.push(voices[voice][0]+' 音色约 '+mb(v.bytes));
+ const canPreview=ready(previewMode(mode));
+ $('needsTitle').textContent=canPreview?'可以用标准模式试听，专业整曲还需安装组件':
+  (modeReady(mode)?voices[voice][0]+' 音色尚未安装':modeNames[mode]+'模式尚未就绪');
+ $('needsText').textContent='还需安装 '+needs.join('、')+'。'+(song?'已保留歌曲和试听位置。':'');
+ const alternative=availableChoice(),btn=$('useReady');
+ btn.hidden=!alternative||canPreview;
+ if(!btn.hidden){
+  const changes=[];
+  if(alternative.mode!==mode)changes.push(modeNames[alternative.mode]+'模式');
+  if(alternative.voice!==voice)changes.push(voices[alternative.voice][0]);
+  btn.textContent='切换到'+changes.join(' · ');
+  btn.onclick=()=>{
+   mode=alternative.mode;
+   if(voice!==alternative.voice)selectVoice(alternative.voice);else updateMode();
+   toast('已切换，可以直接试听')
+  }
+ }
+}
 function selectVoice(k){
  voice=k;$('ivoice').value=k;$('pitch').value=config?.voices[k].pitch??(k==='feiyu_v2'?3:0);
  all('[data-voice]').forEach(b=>{b.classList.toggle('on',b.dataset.voice===k);b.setAttribute('aria-pressed',String(b.dataset.voice===k))});updateMode()
@@ -77,32 +123,40 @@ function selectVoice(k){
 function updateMode(){
  forecast();
  $('imode').value=mode;
- all('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
+ all('[data-mode]').forEach(b=>{
+  const k=b.dataset.mode,ok=modeReady(k);
+  b.classList.toggle('on',k===mode);
+  b.setAttribute('aria-pressed',String(k===mode));
+  b.innerHTML=modeNames[k]+'<small class="'+(ok?'installed':'pending')+'">'+(!config?'检测中':ok?'已安装':'待安装')+'</small>';
+ });
  $('modehint').textContent={lite:'普通电脑也能跑，适合先试一段',standard:'分离主唱与和声，适合制作整曲',pro:'整曲额外降噪，试听采用标准模式'}[mode];
+ updateActions();showNeeds();
  if(!config)return;
- $('status').innerHTML=ready()?'<em></em>环境就绪 · '+(mode==='lite'?'轻量':'多轨'):'前往安装所需组件 ›';
- $('warn').hidden=activePage!=='home'||ready();$('warn').textContent='当前音色或模式还没准备好，点击查看需要安装的内容 →';
+ $('status').innerHTML=ready()?'<em></em>环境就绪 · '+modeNames[mode]:'查看所需组件 ›';
+ all('[data-voice]').forEach(b=>{
+  const missing=config.voices[b.dataset.voice].bytes;
+  b.querySelector('.voiceState').hidden=!missing
+ });
  updateEstimate()
 }
 for(const key of ['cards','library']){
- $(key).innerHTML=Object.entries(voices).map(([k,v])=>`<button class="voice" data-voice="${k}">${face(k)}<i class="tick">${icon('check')}</i>${v[0]}<small>${v[1]}</small></button>`).join('')
+ $(key).innerHTML=Object.entries(voices).map(([k,v])=>`<button class="voice" data-voice="${k}">${face(k)}<i class="tick">${icon('check')}</i>${v[0]}<small>${v[1]}</small><small class="voiceState" hidden>待安装</small></button>`).join('')
 }
 $('ivoice').innerHTML=Object.keys(voices).map(k=>'<option value="'+k+'">'+voices[k][0]+'</option>').join('');
 all('[data-voice]').forEach(b=>b.onclick=()=>{selectVoice(b.dataset.voice);if(activePage==='voices')toast('已选择 '+voices[voice][0])});
 all('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;updateMode()});
 selectVoice(voice);
-const mb=b=>Math.ceil(b/1e6)+' MB';
 async function detect(first=false){
  config=await request('status');
  if(first){
-  mode=!config.modes.standard.bytes&&!config.modes.standard.deps.length&&config.gpu?'standard':'lite';
+  mode=config.gpu&&modeReady('standard')?'standard':availableChoice()?.mode||'lite';
   selectVoice(Object.keys(voices).find(k=>!config.voices[k].bytes)||voice)
  }
  $('checks').innerHTML='<div class="panel"><h2>本机检测</h2><p>网页 Python '+config.python+'　·　可用空间 '+config.disk+' GB　·　'+(config.gpu?'检测到 NVIDIA 显卡，整曲推荐标准模式':'普通电脑推荐轻量模式')+'</p><p>'+(config.rubber?'✓ FFmpeg 和变调连音组件可用':'部分变调功能需要带 rubberband 的 FFmpeg。Windows 可在终端运行 winget install Gyan.FFmpeg，安装后重启工作室。')+'</p></div>';
  $('voiceinfo').innerHTML=Object.keys(voices).map(k=>`<div class="panel">${face(k)}<span><b>${voices[k][0]}</b><p>${voices[k][4]}</p></span><button data-use="${k}">${config.voices[k].bytes?'安装 '+mb(config.voices[k].bytes):'去试唱'}</button></div>`).join('');
- all('[data-use]').forEach(b=>b.onclick=()=>{selectVoice(b.dataset.use);go(ready()?'home':'setup')});
+ all('[data-use]').forEach(b=>b.onclick=()=>{selectVoice(b.dataset.use);go(config.voices[voice].bytes?'setup':'home')});
  $('lyricStatus').textContent=config.lyrics?'可选模型约 '+mb(config.lyrics):'中文识别模型已安装';
- $('lyricsModel').disabled=!config.lyrics;
+
  updateMode()
 }
 function updateEstimate(){
@@ -115,9 +169,13 @@ function updateEstimate(){
 $('imode').onchange=$('ivoice').onchange=updateEstimate;
 $('refresh').onclick=async()=>{await detect();toast('检测完成')};
 $('install').onclick=()=>{
- mode=$('imode').value;selectVoice($('ivoice').value);
- if(ready())return go('home');
- if(confirm($('estimate').textContent+'\n将联网安装，切换模式可能更新现有依赖。继续吗？'))submit({action:'install',mode,voice})
+ const chosenMode=$('imode').value,chosenVoice=$('ivoice').value;
+ const installed=ready(chosenMode,chosenVoice);
+ if(!installed&&!confirm($('estimate').textContent+'\n将联网安装，切换模式可能更新现有依赖。继续吗？'))return;
+ mode=chosenMode;
+ if(voice===chosenVoice)updateMode();else selectVoice(chosenVoice);
+ if(installed)return go('home');
+ submit({action:'install',mode,voice})
 };
 $('lyricsModel').onclick=()=>{if(confirm('下载约 '+mb(config.lyrics)+' 的中文识别模型到本地模型目录？'))submit({action:'lyrics_model'})};
 const clock=t=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
@@ -152,7 +210,7 @@ $('drop').ondragleave=()=>$('drop').classList.remove('over');
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');loadFile(e.dataTransfer.files[0])};
 function setBusy(value){
  busy=value;
- for(let id of ['full','apply','preview','install','lyricsModel'])$(id).disabled=busy||(id==='lyricsModel'&&!config?.lyrics)
+ $('apply').disabled=busy;updateActions()
 }
 async function submit(data){
  if(busy)return toast('已有任务正在运行');
@@ -181,12 +239,12 @@ function rangeText(low,high){
 function forecast(){
  const chosen=+$('duration').value;
  const len=Math.min(chosen,Math.floor($('original').duration||chosen));
- const preview=estimate('preview',len,mode);
+ const preview=estimate('preview',len,previewMode(mode));
  const full=estimate('full',$('original').duration,mode);
  const parts=[];
- if(len>=15&&preview)parts.push('试听 '+len+' 秒预计 '+rangeText(preview.low,preview.high)+(preview.local?'（本机估算）':''));
- if(full)parts.push('整曲预计 '+rangeText(full.low,full.high)+(full.local?'（本机估算）':''));
- $('forecast').textContent=parts.join('　·　')+(preview?.local||full?.local?'':'　首次运行可能更久')
+ if(len>=15&&preview&&ready(previewMode(mode)))parts.push('试听 '+len+' 秒预计 '+rangeText(preview.low,preview.high)+(preview.local?'（本机估算）':''));
+ if(full&&ready())parts.push('整曲预计 '+rangeText(full.low,full.high)+(full.local?'（本机估算）':''));
+ $('forecast').textContent=parts.length===0?'':parts.join('　·　')+(preview?.local||full?.local?'':'　首次运行可能更久')
 }
 function showJob(j){
  const elapsed=j.elapsed||0,pct=j.percent;
@@ -244,13 +302,14 @@ function watch(j){
  tick()
 }
 function generate(preview){
- if(!ready())return go('setup');
+ if(!config)return toast('正在检测环境，请稍候');
+ if(!ready(preview?previewMode(mode):mode)){showNeeds();return}
  if(!song){toast('请先选择一首歌');return $('file').click()}
  if(!original.duration)return toast('请等待原曲加载完成');
  if(preview&&original.duration<15)return toast('试听需要至少 15 秒，可以选择完整翻唱');
  const pitch=+$('pitch').value;
  if(!Number.isInteger(pitch)||Math.abs(pitch)>12)return toast('音高请填写 −12 至 12 的整数');
- submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
+ submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode:preview?previewMode(mode):mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
 }
 $('preview').onclick=()=>generate(true);$('full').onclick=()=>generate(false);
 async function historyList(){
@@ -350,4 +409,4 @@ $('apply').onclick=async()=>{
  const reference=$('ref').hidden?'':$('refList').value||await upload($('reference').files[0]);
  submit({action:tool,parent:item.id,start,end,stable,reference,text})
 };
-(async()=>{items=await request('history');await detect(true);const j=await request('job');if(j.state==='running')watch(j);if(!ready()&&!busy)go('setup')})();
+(async()=>{items=await request('history');await detect(true);const j=await request('job');if(j.state==='running')watch(j);if(!availableChoice()&&!busy&&activePage==='home'&&!song)go('setup')})();
