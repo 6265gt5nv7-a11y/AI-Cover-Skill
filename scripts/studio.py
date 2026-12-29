@@ -162,11 +162,18 @@ def run(folder, label, script, *args, py=None):
     with (folder/"run.log").open("a", encoding="utf8") as log:
         with subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, encoding="utf8", errors="replace") as proc:
+            decoder_error = None
             for line in proc.stdout:
+                if line.startswith("[decode-error] "):
+                    decoder_error = line.split(" ", 1)[1].strip()
                 log.write(line)
                 log.flush()
                 progress.observe(job, line)
             if proc.wait():
+                if decoder_error:
+                    raise ValueError(decoder_error)
+                if script in ("trial", "pipeline"):
+                    label = job.get("stage") or label
                 if script == "install" and args[0] == "deps":
                     raise ValueError("依赖安装失败，未切换环境。请检查网络和可用空间后重试，详情见运行记录")
                 if script == "install":

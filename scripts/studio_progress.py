@@ -48,6 +48,12 @@ def observe(job, line):
         elif line.startswith("$ ") and " -r " in line and "mirrors.aliyun.com" in line:
             advance(job, 0, "正在安装翻唱组件")
         return
+    if line.startswith("[decode-retry]"):
+        advance(job, 2, "正在用 FFmpeg 重新读取 MP3")
+        return
+    if line.startswith("[decode-ok]"):
+        advance(job, 2, "准备音频")
+        return
     match = COMMAND.match(line)
     if match and match[1] in STEPS:
         if match[1] == "separate" and " karaoke " in line:

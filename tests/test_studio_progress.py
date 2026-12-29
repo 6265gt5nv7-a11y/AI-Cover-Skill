@@ -38,6 +38,15 @@ class TestProgress(unittest.TestCase):
         self.assertEqual(job["percent"],22)
         self.assertIsNone(self.task("install")["percent"])
 
+    def test_mp3_recovery(self):
+        job = self.task("full", "pro")
+        progress.observe(job, "[decode-retry] SoundFile: error")
+        self.assertIn("FFmpeg", job["stage"])
+        progress.observe(job, "[decode-ok] FFmpeg")
+        self.assertEqual(job["stage"], "准备音频")
+        progress.observe(job, "  $ python -B /p/scripts/separate.py vocals --input song.wav")
+        self.assertEqual(job["stage"], "分离人声与伴奏")
+
     def test_pro_preview(self):
         job = self.task("preview", "pro")
         progress.observe(job, "  $ python -B /p/scripts/denoise.py --strength 0.4")
