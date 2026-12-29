@@ -1,6 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id), all=sel=>[...document.querySelectorAll(sel)];
 const paths={
+ search:'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M15.5 15.5 22 22',
+ star:'m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z',
+ rename:'M15 5l4 4M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1ZM13 21h8',
+ trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+ pause:'M8 5v14m8-14v14',
  logo:'M2 10v4m5-9v14M12 2v20M17 7v10m5-8v6',wave:'M2 10v4m5-9v14M12 3v18m5-14v10m5-8v6',
  mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8',
  folder:'M2 6q0-2 2-2h5l2 3h9q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM3 10h18',
@@ -47,7 +52,7 @@ function coverArt(){
 new ResizeObserver(coverArt).observe($('art'));
 let config,voice='feiyu_v2',mode='lite',song='',nameOfSong='',items=[],item,tool='legato',busy=false,notice,monitor,activePage='home';
 const labels={preview:'试听',full:'完整翻唱',legato:'自然连音',soften:'柔化发音',sustain:'延长尾音',restore:'异常回退',lyrics:'歌词纠音'};
-const pages={home:['翻唱工作室','选一首歌，换一种声音。'],voices:['音色库','挑选声音，先用自己的歌试一段。'],history:['我的作品','试听、整曲与每一次修改都保存在这台电脑上。'],setup:['环境设置','首次安装需要联网，以后双击即可使用。'],editor:['试听与精修','选中一段声音，试试不同的处理方式。']};
+const pages={home:['翻唱工作室','选一首歌，换一种声音。'],voices:['音色库','挑选声音，先用自己的歌试一段。'],history:['我的作品','点击头像试听，展开同名歌曲查看其他版本。'],setup:['环境设置','首次安装需要联网，以后双击即可使用。'],editor:['试听与精修','选中一段声音，试试不同的处理方式。']};
 function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(notice);notice=setTimeout(()=>$('toast').hidden=true,4800)}
 function esc(s){let d=document.createElement('span');d.textContent=s;return d.innerHTML}
 async function request(path,data){
@@ -56,6 +61,7 @@ async function request(path,data){
 }
 window.addEventListener('unhandledrejection',e=>toast(e.reason.message||'无法连接本地工作室，请重新启动'));
 function go(page){
+ if(activePage==='history')stopAudition();
  $('original').pause();$('player').pause();$('sample').pause();activePage=page;
  for(const id in pages)$(id).hidden=id!==page;
  [$('title').textContent,$('subtitle').textContent]=pages[page];
@@ -361,11 +367,6 @@ function generate(preview){
  submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode:preview?previewMode(mode):mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
 }
 $('preview').onclick=()=>generate(true);$('full').onclick=()=>generate(false);
-async function historyList(){
- items=await request('history');
- $('works').innerHTML=items.map(r=>`<div class="work row">${face(r.voice)}<span><b>${esc(r.name)} · ${voices[r.voice][0]}</b><p>${labels[r.action]} · ${clock(r.seconds)} · ${new Date(r.created*1000).toLocaleString()}</p></span><button data-work="${r.id}">试听与精修</button></div>`).join('')||'<div class="panel">还没有作品。回到翻唱工作室，选择一首歌开始试听吧。</div>';
- all('[data-work]').forEach(b=>b.onclick=()=>openWork(b.dataset.work))
-}
 let peaks=[],drag=null,stopAt=0;
 function syncSampleButtons(){
  const audio=$('sample');
@@ -379,6 +380,9 @@ function syncSampleButtons(){
 $('sample').onplay=$('sample').onpause=$('sample').onended=syncSampleButtons;
 async function samples(){
  const list=await request('history');
+ if(!list.some(row=>row.id===$('sample').dataset.id)){
+  $('sampleBox').hidden=true;$('sample').removeAttribute('src');delete $('sample').dataset.id
+ }
  all('[data-sample]').forEach(b=>b.remove());
  for(const b of all('[data-use]')){
   const r=list.find(x=>x.voice===b.dataset.use);
@@ -392,7 +396,7 @@ async function samples(){
    if(a.dataset.id===r.id&&!a.paused){a.pause();return}
    if(a.dataset.id!==r.id){
     a.pause();a.dataset.id=r.id;a.src='/api/audio/'+r.id;
-    $('sampleName').textContent=voices[r.voice][0]+' · '+r.name;
+    $('sampleName').textContent=voices[r.voice][0]+' · '+(r.title||r.name);
    }
    $('sampleBox').hidden=false;
    try{await a.play()}catch(e){if(e.name!=='AbortError')toast('作品暂时无法播放，请在「我的作品」中检查文件')}
@@ -404,11 +408,11 @@ async function samples(){
 $('refList').onchange=()=>{$('reference').hidden=!!$('refList').value};
 function openWork(id){
  item=items.find(x=>x.id===id);if(!item)return go('history');
- go('editor');$('track').textContent=item.name+' · '+voices[item.voice][0]+' · '+labels[item.action];
+ go('editor');$('track').textContent=(item.title||item.name)+' · '+voices[item.voice][0]+' · '+labels[item.action];
  $('metrics').textContent=item.seconds+' 秒　'+item.lufs+' LUFS　真峰值 '+item.peak+' dBTP';
- $('download').href='/api/audio/'+id;$('download').download=item.name.replace(/\.[^.]*$/,'')+'-'+voices[item.voice][0]+'-'+labels[item.action]+'.wav';
+ $('download').href='/api/audio/'+id;$('download').download=(item.title||item.name.replace(/\.[^.]*$/,'')).replace(/[\\/:*?"<>|]/g,'_')+'-'+voices[item.voice][0]+'-'+labels[item.action]+'.wav';
  const compatible=items.filter(r=>r.id!==item.id&&['song','voice','pitch','start','seconds'].every(k=>r[k]===item[k]));
- $('refList').innerHTML='<option value="">上传备用干声</option>'+compatible.map(r=>'<option value="'+r.id+'">'+labels[r.action]+' · '+new Date(r.created*1000).toLocaleTimeString()+'</option>').join('');
+ $('refList').innerHTML='<option value="">上传备用干声</option>'+compatible.map(r=>'<option value="'+r.id+'">'+esc(r.title||labels[r.action])+' · '+new Date(r.created*1000).toLocaleTimeString()+'</option>').join('');
  $('reference').hidden=false;
  if(item.changes!=null)$('metrics').textContent+='　替换 '+item.changes+' 处';
  $('ab').hidden=!item.parent;$('reference').value='';$('words').value='';

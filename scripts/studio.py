@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from _paths import PKG_ROOT as ROOT, models_dir, manifest, physical_nvidia_gpu, venv_python_path
 from install import MODES, studio_dir
 import studio_env
+import studio_library
 from voice_presets import PRESETS
 import studio_progress as progress
 
@@ -79,7 +80,7 @@ def home():
 
 
 @app.get("/assets/{name}")
-def asset(name: Literal["app.js", "style.css", "icon.svg"]):
+def asset(name: Literal["app.js", "library.js", "style.css", "library.css", "icon.svg"]):
     return FileResponse(ROOT/"web"/name, media_type="text/javascript" if name.endswith("js") else "text/css" if name.endswith("css") else "image/svg+xml")
 
 
@@ -326,11 +327,20 @@ def current():
 
 
 @app.get("/api/history")
-def history():
-    fields = ("id","name","voice","created","seconds","action","kind","parent","events",
-              "start","mode","song","pitch","soft","lufs","peak","changes","runtime_s")
-    rows = [read(f) for f in DATA.glob("*/result.json")]
-    return [{k:row.get(k) for k in fields} for row in sorted(rows,key=lambda x:-x["created"])]
+def history(include_trash: bool = False):
+    return studio_library.history(DATA, include_trash)
+
+
+@app.post("/api/works")
+def manage_works(cmd: studio_library.Change):
+    if cmd.action != "purge":
+        return studio_library.change(DATA, cmd)
+    if not lock.acquire(False):
+        raise HTTPException(409, "等当前任务结束后再彻底删除")
+    try:
+        return studio_library.change(DATA, cmd)
+    finally:
+        lock.release()
 
 
 @app.get("/api/log/{key}")

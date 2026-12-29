@@ -20,7 +20,7 @@ class StudioTest(unittest.TestCase):
     def test_assets(self):
         page = get("/").decode()
         self.assertIn('id="waveform"', page)
-        for file in ("icon.svg", "style.css", "app.js"):
+        for file in ("icon.svg", "style.css", "app.js", "library.css", "library.js"):
             self.assertTrue(get("/assets/" + file))
 
     def test_local_boundary(self):
