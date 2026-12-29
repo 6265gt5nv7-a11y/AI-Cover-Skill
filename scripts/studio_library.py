@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 FIELDS = ("id", "name", "voice", "created", "seconds", "action", "kind", "parent", "events",
-          "start", "mode", "song", "pitch", "soft", "lufs", "peak", "changes", "runtime_s")
+          "start", "mode", "song", "pitch", "soft", "lufs", "peak", "changes", "runtime_s", "denoise")
 KEY = re.compile("[a-f0-9]{32}")
 library_lock = threading.Lock()
 

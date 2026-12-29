@@ -17,6 +17,13 @@ import argparse
 
 
 SR = 44100
+PRO_STRENGTH = 0.4
+
+
+def lead_command(python, source, output, strength):
+    """Shared pre-conversion step for full songs and previews."""
+    return [python, "-B", _os.path.abspath(__file__), "--in", str(source),
+            "--out", str(output), "--strength", str(strength)]
 
 
 def main() -> int:

@@ -182,7 +182,7 @@ def song_file(key):
 def convert(folder, t):
     preview = t.action == "preview"
     out = folder/"output"
-    mode = "standard" if preview and t.mode=="pro" else t.mode
+    mode = t.mode
     args = ["--input",song_file(t.song),"--mode",mode,"--pitch",t.pitch,
             "--out-dir",out,"--retries",0,"--voices" if preview else "--voice",t.voice]
     if preview:
@@ -197,14 +197,17 @@ def convert(folder, t):
     sep = work/"sep" if preview else out/"sep"
     stem = "clip" if preview else "song"
     source = sep/"htdemucs"/stem/"vocals.wav" if mode=="lite" else (
-        sep/stem/"vocals.wav" if preview and not t.soft else sep/"kara/vocals/Vocals.wav")
+        sep/stem/"vocals.wav" if preview and mode=="standard" and not t.soft else sep/"kara/vocals/Vocals.wav")
     report = read(out/("trial_report.json" if preview else "report.json"))
+    denoise = report.get("denoise") if preview else report["params"].get("denoise")
+    if report["mode"] != mode or (mode == "pro" and not denoise):
+        raise ValueError("实际处理模式与所选模式不一致，请检查运行记录")
     tracks = d/"finish" if t.soft else mix
     paths = dict(lead=tracks/"lead.wav", inst=(tracks if t.soft else backing)/"inst.wav",
                  harm=backing/"harm.wav", source=source, audio=d/("preview.wav" if preview else "master.wav"))
     info = {k:str(v.relative_to(DATA)) for k,v in paths.items()}
     info.update(flags=report["eq_flags"], profile=report["mix_profile"] if preview else report["params"]["mix_profile"],
-                kind=t.action, start=t.start if preview else 0, soft=t.soft, mode=t.mode, pitch=t.pitch,
+                kind=t.action, start=t.start if preview else 0, soft=t.soft, mode=report["mode"], denoise=denoise, pitch=t.pitch,
                 voice=t.voice, song=t.song, name=read(locate(t.song)/"song.json")["name"])
     return info
 
@@ -283,8 +286,6 @@ def execute(folder,t):
             install_components(folder, t)
         else:
             mode = t.mode if t.action in ("preview", "full") else read(locate(t.parent)/"result.json")["mode"]
-            if t.action == "preview" and mode == "pro":
-                mode = "standard"
             worker.python = runtime(mode)
             info = convert(folder,t) if t.action in ("preview","full") else refine(folder,t)
             run(folder,"复查人声","vocal_guard","--lead",DATA/info["lead"],"--out-dir",folder/"check")

@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import finish
+from denoise import PRO_STRENGTH, lead_command
 from voice_presets import resolve
 from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
@@ -51,7 +52,7 @@ def main() -> int:
     ap.add_argument("--voices", default=None, help="逗号分隔的音色 id")
     ap.add_argument("--pitch", default=None, help="逗号分隔，如 7 或 7,12")
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--mode", default="auto", choices=["auto", "lite", "standard"])
+    ap.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"])
     ap.add_argument("--protect", type=float, default=None)
     ap.add_argument("--index-rate", type=float, default=None)
     ap.add_argument("--stems-dir", default=None)
@@ -92,13 +93,15 @@ def main() -> int:
                 "--out", str(target), "--start", str(args.start), "--duration", str(args.duration)], args.retries):
             raise SystemExit("audio_prepare failed")
 
+    # Pro always isolates the lead, even if accompaniment softening is off.
+    separate_lead = args.mode == "pro" or (args.mode == "standard" and args.finish)
     harm = "silence"
     # 2) separation (once), unless stems are provided
     if args.stems_dir:
         stems = Path(args.stems_dir)
         voc, inst = work / "vocals.wav", work / "instrumental.wav"
         source = stems / voc.name
-        if args.mode == "standard" and args.finish:
+        if separate_lead:
             if (stems / "Vocals.wav").exists():
                 source = stems / "Vocals.wav"
             if (stems / "vocals_inst.wav").exists():
@@ -125,7 +128,7 @@ def main() -> int:
         voc = sep_out / "clip" / "vocals.wav"
         inst = sep_out / "clip" / "instrumental.wav"
 
-        if args.finish:
+        if separate_lead:
             kara = sep_out / "kara"
             if run([py, "-B", str(SCRIPTS_DIR / "separate.py"), "karaoke", "--input",
                     str(voc), "--out-dir", str(kara), "--python", py], args.retries):
@@ -133,11 +136,19 @@ def main() -> int:
             voc = kara / "vocals" / "Vocals.wav"
             harm = kara / "vocals" / "instrumental.wav"
 
+    # Denoise once per clip. Retain the original lead for timing and finishing.
+    rvc_input = voc
+    strength = PRO_STRENGTH if args.mode == "pro" else None
+    if strength is not None:
+        rvc_input = work / "lead_prep.wav"
+        if run(lead_command(py, voc, rvc_input, strength), args.retries):
+            raise SystemExit("专业模式主唱降噪失败，请检查 noisereduce 和运行记录")
+
     # 3) per candidate
     pitches = [int(x) for x in args.pitch.split(",")]
     voices = [x.strip() for x in args.voices.split(",")]
-    report = {"skill_version": "3.3.0", "mode": args.mode, "style": args.style, "voice": args.voices, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags, "start": args.start, "duration": args.duration,
-              "mix_profile": args.mix_profile, "clarity": args.clarity,
+    report = {"skill_version": "3.3.1", "mode": args.mode, "style": args.style, "voice": args.voices, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags, "start": args.start, "duration": args.duration,
+              "mix_profile": args.mix_profile, "clarity": args.clarity, "denoise": strength,
               "lead_gain": args.lead_gain, "candidates": []}
     for v in voices:
         for p in pitches:
@@ -145,7 +156,7 @@ def main() -> int:
             d = out / tag
             d.mkdir()
             rvc_dir = d / "rvc"
-            rc = run([py, "-B", str(SCRIPTS_DIR / "rvc_convert.py"), "--input", str(voc),
+            rc = run([py, "-B", str(SCRIPTS_DIR / "rvc_convert.py"), "--input", str(rvc_input),
                       "--voice", v, "--output-dir", str(rvc_dir),
                       "--pitch", str(p), "--protect", str(args.protect),
                       "--index-rate", str(args.index_rate)], args.retries)

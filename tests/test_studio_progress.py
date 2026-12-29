@@ -38,6 +38,13 @@ class TestProgress(unittest.TestCase):
         self.assertEqual(job["percent"],22)
         self.assertIsNone(self.task("install")["percent"])
 
+    def test_pro_preview(self):
+        job = self.task("preview", "pro")
+        progress.observe(job, "  $ python -B /p/scripts/denoise.py --strength 0.4")
+        self.assertEqual(job["percent"], 32)
+        self.assertEqual(job["mode"], "pro")
+        self.assertIn("底噪", job["stage"])
+
     def test_reload(self):
         with patch.object(progress.time,"monotonic",return_value=10):
             job = self.task()

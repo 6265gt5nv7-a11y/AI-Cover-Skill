@@ -61,14 +61,18 @@ async function request(path,data){
 }
 window.addEventListener('unhandledrejection',e=>toast(e.reason.message||'无法连接本地工作室，请重新启动'));
 function go(page){
+ const fromEditor=activePage==='editor'&&item;
  if(activePage==='history')stopAudition();
  $('original').pause();$('player').pause();$('sample').pause();activePage=page;
  for(const id in pages)$(id).hidden=id!==page;
  [$('title').textContent,$('subtitle').textContent]=pages[page];
  all('aside button').forEach(b=>b.classList.toggle('on',b.dataset.nav===(page==='editor'?'history':page)));
  if(page==='history')historyList();if(page==='voices'){updateVoiceActions();samples()}
- if(page==='setup'){$('imode').value=mode;$('ivoice').value=voice;updateEstimate()}
- if(page==='home')updateMode();
+ if(page==='setup'){
+  $('imode').value=fromEditor?item.mode:mode;
+  $('ivoice').value=fromEditor?item.voice:voice;updateEstimate()
+ }
+ if(page==='home')updateMode();else updateStatus();
  scrollTo(0,0);
 }
 all('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
@@ -77,7 +81,6 @@ $('viewSetup').onclick=()=>go('setup');
 $('advanced').onclick=()=>{$('extra').hidden=!$('extra').hidden};
 const modeNames={lite:'轻量',standard:'标准',pro:'专业'};
 const mb=b=>Math.ceil(b/1e6)+' MB';
-const previewMode=m=>m==='pro'?'standard':m;
 function modeReady(m){
  const entry=config?.modes[m];
  return !!entry&&!entry.deps.length&&!entry.bytes
@@ -85,16 +88,17 @@ function modeReady(m){
 function ready(m=mode,k=voice){return modeReady(m)&&config.voices[k]?.bytes===0}
 function availableChoice(){
  if(!config)return null;
- const m=[mode,'lite','standard','pro'].find(modeReady);
+ const order=mode==='pro'?['pro','standard','lite']:[mode,'lite','standard','pro'];
+ const m=order.find(modeReady);
  const k=[voice,...Object.keys(voices)].find(key=>config.voices[key]?.bytes===0);
  return m&&k?{mode:m,voice:k}:null
 }
 function updateActions(){
- $('preview').disabled=busy||!ready(previewMode(mode));
+ $('preview').disabled=busy||!ready();
  $('full').disabled=busy||!ready();
  $('install').disabled=busy||!config;
  $('lyricsModel').disabled=busy||!config?.lyrics;
- $('forecast').hidden=!ready(previewMode(mode))&&!ready()
+ $('forecast').hidden=!ready()
 }
 function showNeeds(){
  const panel=$('warn');
@@ -104,12 +108,10 @@ function showNeeds(){
  if(m.deps.length)needs.push(m.deps.length+' 项依赖');
  if(m.bytes)needs.push('分离模型约 '+mb(m.bytes));
  if(v.bytes)needs.push(voices[voice][0]+' 音色约 '+mb(v.bytes));
- const canPreview=ready(previewMode(mode));
- $('needsTitle').textContent=canPreview?'可以用标准模式试听，专业整曲还需安装组件':
-  (modeReady(mode)?voices[voice][0]+' 音色尚未安装':modeNames[mode]+'模式尚未就绪');
+ $('needsTitle').textContent=modeReady(mode)?voices[voice][0]+' 音色尚未安装':modeNames[mode]+'模式尚未就绪';
  $('needsText').textContent='还需安装 '+needs.join('、')+'。'+(song?'已保留歌曲和试听位置。':'');
  const alternative=availableChoice(),btn=$('useReady');
- btn.hidden=!alternative||canPreview;
+ btn.hidden=!alternative;
  if(!btn.hidden){
   const changes=[];
   if(alternative.mode!==mode)changes.push(modeNames[alternative.mode]+'模式');
@@ -147,6 +149,13 @@ function selectVoice(k){
  voice=k;$('ivoice').value=k;$('pitch').value=config?.voices[k].pitch??(k==='feiyu_v2'?3:0);
  all('[data-voice]').forEach(b=>{b.classList.toggle('on',b.dataset.voice===k);b.setAttribute('aria-pressed',String(b.dataset.voice===k))});updateMode()
 }
+function updateStatus(){
+ if(!config)return;
+ const editing=activePage==='editor'&&item;
+ const m=editing?item.mode:mode,k=editing?item.voice:voice;
+ const detail=activePage==='home'?' · '+modeNames[m]:'';
+ $('status').innerHTML=ready(m,k)?'<em></em>环境就绪'+detail:'查看所需组件 ›'
+}
 function updateMode(){
  forecast();
  $('imode').value=mode;
@@ -156,10 +165,13 @@ function updateMode(){
   b.setAttribute('aria-pressed',String(k===mode));
   b.innerHTML=modeNames[k]+'<small class="'+(ok?'installed':'pending')+'">'+(!config?'检测中':ok?'已安装':'待安装')+'</small>';
  });
- $('modehint').textContent={lite:'普通电脑也能跑，适合先试一段',standard:'分离主唱与和声，适合制作整曲',pro:'整曲额外降噪，试听采用标准模式'}[mode];
+ $('modehint').textContent={lite:'普通电脑也能跑，适合先试一段',standard:'分离主唱与和声，适合制作整曲',pro:'试听和整曲都会分离主唱与和声，并对主唱轻度降噪'}[mode];
  updateActions();showNeeds();
  if(!config)return;
- $('status').innerHTML=ready()?'<em></em>环境就绪 · '+modeNames[mode]:'查看所需组件 ›';
+ updateStatus();
+ if(modeReady(mode)){
+  try{sessionStorage.setItem('studioMode',mode)}catch{}
+ }
  all('[data-voice]').forEach(b=>{
   const missing=config.voices[b.dataset.voice].bytes;
   b.querySelector('.voiceState').hidden=!missing
@@ -184,7 +196,10 @@ selectVoice(voice);
 async function detect(first=false){
  config=await request('status');
  if(first){
-  mode=config.gpu&&modeReady('standard')?'standard':availableChoice()?.mode||'lite';
+  let remembered;
+  try{remembered=sessionStorage.getItem('studioMode')}catch{}
+  mode=Object.hasOwn(modeNames,remembered)&&modeReady(remembered)?remembered:
+   config.gpu&&modeReady('standard')?'standard':availableChoice()?.mode||'lite';
   selectVoice(Object.keys(voices).find(k=>!config.voices[k].bytes)||voice)
  }
  $('checks').innerHTML='<div class="panel"><h2>本机检测</h2><p>网页 Python '+config.python+'　·　可用空间 '+config.disk+' GB　·　'+(config.gpu?'检测到 NVIDIA 显卡，整曲推荐标准模式':'普通电脑推荐轻量模式')+'</p><p>'+(config.rubber?'✓ FFmpeg 和变调连音组件可用':'部分变调功能需要带 rubberband 的 FFmpeg。Windows 可在终端运行 winget install Gyan.FFmpeg，安装后重启工作室。')+'</p></div>';
@@ -231,7 +246,6 @@ function adjust(){
  forecast();
  const len=Math.min(+$('duration').value,Math.floor(original.duration||30));
  offset.max=Math.max(0,(original.duration||0)-len);
- $('preview').querySelector('span').textContent='试听 '+len+' 秒';
  $('clock').value=clock(+offset.value)
 }
 $('duration').onchange=adjust;
@@ -277,16 +291,17 @@ function rangeText(low,high){
 function forecast(){
  const chosen=+$('duration').value;
  const len=Math.min(chosen,Math.floor($('original').duration||chosen));
- const preview=estimate('preview',len,previewMode(mode));
+ $('preview').querySelector('span').textContent=modeNames[mode]+'试听 '+len+' 秒';
+ const preview=estimate('preview',len,mode);
  const full=estimate('full',$('original').duration,mode);
  const parts=[];
- if(len>=15&&preview&&ready(previewMode(mode)))parts.push('试听 '+len+' 秒预计 '+rangeText(preview.low,preview.high)+(preview.local?'（本机估算）':''));
+ if(len>=15&&preview&&ready())parts.push('试听 '+len+' 秒预计 '+rangeText(preview.low,preview.high)+(preview.local?'（本机估算）':''));
  if(full&&ready())parts.push('整曲预计 '+rangeText(full.low,full.high)+(full.local?'（本机估算）':''));
  $('forecast').textContent=parts.length===0?'':parts.join('　·　')+(preview?.local||full?.local?'':'　首次运行可能更久')
 }
 function showJob(j){
  const elapsed=j.elapsed||0,pct=j.percent;
- $('step').textContent=j.stage;
+ $('step').textContent=(['preview','full'].includes(j.action)?modeNames[j.mode]+' · ':'')+j.stage;
  $('elapsed').textContent='已用 '+clock(elapsed);
  $('stageTime').textContent='本步骤 '+clock(j.stageSeconds||0);
  const meter=$('meter'),known=Number.isFinite(pct);
@@ -358,13 +373,13 @@ function watch(j){
 }
 function generate(preview){
  if(!config)return toast('正在检测环境，请稍候');
- if(!ready(preview?previewMode(mode):mode)){showNeeds();return}
+ if(!ready()){showNeeds();return}
  if(!song){toast('请先选择一首歌');return $('file').click()}
  if(!original.duration)return toast('请等待原曲加载完成');
  if(preview&&original.duration<15)return toast('试听需要至少 15 秒，可以选择完整翻唱');
  const pitch=+$('pitch').value;
  if(!Number.isInteger(pitch)||Math.abs(pitch)>12)return toast('音高请填写 −12 至 12 的整数');
- submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode:preview?previewMode(mode):mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
+ submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
 }
 $('preview').onclick=()=>generate(true);$('full').onclick=()=>generate(false);
 let peaks=[],drag=null,stopAt=0;
@@ -409,7 +424,7 @@ $('refList').onchange=()=>{$('reference').hidden=!!$('refList').value};
 function openWork(id){
  item=items.find(x=>x.id===id);if(!item)return go('history');
  go('editor');$('track').textContent=(item.title||item.name)+' · '+voices[item.voice][0]+' · '+labels[item.action];
- $('metrics').textContent=item.seconds+' 秒　'+item.lufs+' LUFS　真峰值 '+item.peak+' dBTP';
+ $('metrics').textContent=modeNames[item.mode]+'模式'+(item.denoise?' · 主唱降噪 '+item.denoise:'')+'　'+item.seconds+' 秒　'+item.lufs+' LUFS　真峰值 '+item.peak+' dBTP';
  $('download').href='/api/audio/'+id;$('download').download=(item.title||item.name.replace(/\.[^.]*$/,'')).replace(/[\\/:*?"<>|]/g,'_')+'-'+voices[item.voice][0]+'-'+labels[item.action]+'.wav';
  const compatible=items.filter(r=>r.id!==item.id&&['song','voice','pitch','start','seconds'].every(k=>r[k]===item[k]));
  $('refList').innerHTML='<option value="">上传备用干声</option>'+compatible.map(r=>'<option value="'+r.id+'">'+esc(r.title||labels[r.action])+' · '+new Date(r.created*1000).toLocaleTimeString()+'</option>').join('');

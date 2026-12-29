@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import finish
+from denoise import PRO_STRENGTH, lead_command
 from voice_presets import resolve
 from _paths import SCRIPTS_DIR, resolve_mode, selftest_exit  # noqa: E402
 
@@ -83,9 +84,8 @@ def main() -> int:
     if args.mode == "lite" and not args.stems_dir and args.pitch % 12 != 0:
         print("提示: lite 模式片段较短，非八度 pitch 会移伴奏，属预期行为")
 
-    denoise = args.denoise
-    if denoise is None and args.mode == "pro":
-        denoise = 0.4
+    if args.denoise is None and args.mode == "pro":
+        args.denoise = PRO_STRENGTH
 
     py = args.python
     out = Path(args.out_dir).resolve()
@@ -136,9 +136,8 @@ def main() -> int:
 
     # 2) optional denoise of the lead stem
     lead_prep = work / "lead_prep.wav"
-    if denoise and denoise > 0:
-        steps.append([py, "-B", str(SCRIPTS_DIR / "denoise.py"), "--in", str(lead_src),
-                      "--out", str(lead_prep), "--strength", str(denoise)])
+    if args.denoise and args.denoise > 0:
+        steps.append(lead_command(py, lead_src, lead_prep, args.denoise))
         rvc_input = lead_prep
     else:
         rvc_input = lead_src
@@ -207,7 +206,7 @@ def main() -> int:
     for cmd in steps:
         timing[str(cmd[2] if len(cmd) > 2 else cmd[1])] = run(cmd, args.dry_run, args.retries)
 
-    report = {"skill_version": "3.3.0", "dry_run": args.dry_run, "out_dir": str(out),
+    report = {"skill_version": "3.3.1", "dry_run": args.dry_run, "out_dir": str(out),
               "mode": args.mode, "style": args.style, "voice": args.voice, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags,
               "params": {k: getattr(args, k) for k in
                          ("pitch", "protect", "index_rate", "f0_method", "denoise", "target_lufs", "mix_profile", "clarity", "lead_gain")},

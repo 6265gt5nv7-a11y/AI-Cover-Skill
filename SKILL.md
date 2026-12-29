@@ -1,14 +1,14 @@
 ﻿---
 name: ai-cover-skill
 description: >-
-  本地 AI 翻唱与音色推荐（v3.3.0）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
+  本地 AI 翻唱与音色推荐（v3.3.1）：分离→换声(RVC)→移调→混音母带→五门验收的 CLI 流水线，
   支持 Lite/Standard/Pro 三种硬件模式、音色库管理、多音色试听对比、音域分布推荐。
   当用户要求"用某音色翻唱某首歌""AI 翻唱/人声换声""推荐音色""试听比较多个音色"或搭建
   本地翻唱环境时使用。目标环境默认中国大陆普通网络、可能没有独立显卡。纯本地运行，
   不需要任何云 API Key。宿主只需文件读写与终端执行权限。
 ---
 
-# AI-Cover-Skill v3.3.0
+# AI-Cover-Skill v3.3.1
 
 本地 AI 翻唱与音色推荐技能。**代码随包分发；模型权重一律不随包**——由技能给出国内可达的
 下载源、体积与 SHA-256，联网自动下载，离线机器按 `models/README.md` 手动导入。
@@ -53,6 +53,7 @@ description: >-
 | **Standard** | NVIDIA GPU / 整曲 | kim + karaoke | **≈4.4 GB**（torch cu128 2.6 + 模型 1.7 + 音色 0.1） | 整曲 266s：分离 24s+60s、换声 14s（RTX 5070 Ti） |
 | **Pro** | Standard + 咬字调优 | 同 Standard | 同 Standard | + denoise 约 1 分钟 |
 
+- 明确选择专业模式时，试听和整曲都传 `--mode pro`，默认在换声前对主唱降噪（强度 0.4）。缺少 noisereduce 时请先补齐专业模式依赖。
 - `--mode auto`（各脚本默认）：**推理阶段**看当前解释器 CUDA 是否可用（无 CUDA → lite，有 → standard）；**安装阶段**（deps/models/wheels）看物理 NVIDIA GPU 决定装 CPU 还是 cu128。doctor 会打印两种建议。
 - 换声在 CPU 上能跑但慢（约实时 0.1–0.3 倍速），片段越短越好。
 
