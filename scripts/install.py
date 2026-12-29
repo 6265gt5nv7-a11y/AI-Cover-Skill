@@ -58,7 +58,7 @@ PIP_MIRRORS = {
     "official": "https://pypi.org/simple/",
 }
 
-CU128_INDEX = "https://mirrors.aliyun.com/pytorch-wheels/cu128"   # 国内实测可用
+CU128_INDEX = "https://mirrors.aliyun.com/pytorch-wheels/cu128"   # 首选源，缺少锁定版本时重试官方源
 CU128_INDEX_FALLBACK = "https://download.pytorch.org/whl/cu128"
 CPU_INDEX = "https://download.pytorch.org/whl/cpu"                # 备选（+cpu 后缀轮子）
 
@@ -95,43 +95,64 @@ def run(cmd: list) -> None:
         raise SystemExit("command failed (exit %d): %s" % (r.returncode, cmd[0]))
 
 
-def venv_python(create: bool = True) -> str:
-    py = venv_python_path()
+def studio_dir(mode, slot):
+    return PKG_ROOT / (".venv-studio-%s-%s" % (mode, slot))
+
+
+def venv_python(create: bool = True, directory=VENV_DIR) -> str:
+    py = venv_python_path(directory)
     if py:
+        if create:
+            ensure_pip(py)
         return py
     if not create:
-        raise SystemExit("venv not found: %s (run: python install.py deps --mode ...)" % VENV_DIR)
+        raise SystemExit("venv not found: %s (run: python install.py deps --mode ...)" % directory)
     uv = shutil.which("uv")
     created = False
     if uv:
         # 不用 --seed：uv 的 seed 包会去 pypi.org 下载（国内常不可达）。
         # 先尝试本机已有的 Python 3.11，再退回 uv 默认解释器；均不联网的最佳努力。
         for extra in (["--python", "3.11"], []):
-            r = subprocess.run([uv, "venv"] + extra + [str(VENV_DIR)])
-            if r.returncode == 0 and venv_python_path():
+            r = subprocess.run([uv, "venv"] + extra + [str(directory)])
+            if r.returncode == 0 and venv_python_path(directory):
                 created = True
                 break
     if not created:
-        subprocess.run([sys.executable, "-m", "venv", str(VENV_DIR)], check=True)
-    py = venv_python_path()
+        subprocess.run([sys.executable, "-m", "venv", str(directory)], check=True)
+    py = venv_python_path(directory)
     if not py:
-        raise SystemExit("venv 创建失败: %s" % VENV_DIR)
-    # 确保 venv 里有 pip（ensurepip 使用随 Python 附带的 wheel，不需要网络）
-    r = subprocess.run([py, "-m", "pip", "--version"], capture_output=True)
-    if r.returncode != 0:
-        subprocess.run([py, "-m", "ensurepip", "--upgrade"], check=False)
-    print("venv created at %s" % VENV_DIR)
+        raise SystemExit("venv 创建失败: %s" % directory)
+    ensure_pip(py)
+    print("venv created at %s" % directory)
     return py
 
 
-def pip_of(args) -> list:
-    py = venv_python()
-    pip = [py, "-m", "pip", "install"]
-    idx = args.pip_mirror or PIP_MIRRORS["aliyun"]
-    pip += ["--index-url", idx]
-    if getattr(args, "insecure", False):
-        pip += ["--trusted-host", idx.split("//")[1].split("/")[0]]
-    return pip
+def ensure_pip(py):
+    # 确保 venv 里有 pip（ensurepip 使用随 Python 附带的 wheel，不需要网络）
+    r = subprocess.run([py, "-m", "pip", "--version"], capture_output=True)
+    if r.returncode != 0:
+        subprocess.run([py, "-m", "ensurepip", "--upgrade"], check=True)
+
+
+def indexed_pip(cmd, packages, args, *, cuda=False, cpu_index=False):
+    """Use one index per attempt. An explicit source never falls back elsewhere."""
+    if cpu_index:
+        sources = [CPU_INDEX]
+    elif cuda:
+        sources = [args.torch_mirror] if args.torch_mirror else [CU128_INDEX, CU128_INDEX_FALLBACK]
+    else:
+        sources = [args.pip_mirror] if args.pip_mirror else [PIP_MIRRORS["aliyun"], PIP_MIRRORS["official"]]
+    for i, index in enumerate(sources):
+        options = ["--index-url", index]
+        if getattr(args, "insecure", False) and i == 0 and not cpu_index:
+            options += ["--trusted-host", index.split("//")[1].split("/")[0]]
+        try:
+            run(cmd + options + packages)
+            return
+        except SystemExit:
+            if i + 1 == len(sources):
+                raise
+            print("[retry-index] " + ("PyTorch" if cuda else "PyPI"), flush=True)
 
 
 def parse_torch_lock(path: Path) -> list:
@@ -159,24 +180,18 @@ def _groups_of(mode: str) -> list:
 
 
 def install_torch(pip: list, kind: str, args) -> None:
-    if kind == "cu128":
-        pins = parse_torch_lock(TORCH_LOCK_CU128)
-        idx = args.torch_mirror or CU128_INDEX
-        run(pip + ["--index-url", idx] + pins)
-        return
-    # CPU：固定版本来自锁文件；默认走 PyPI（阿里镜像，已验证），备选官方 cpu 索引
-    pins = parse_torch_lock(TORCH_LOCK_CPU)
-    if args.torch_index == "cpu-index":
-        run(pip + ["--index-url", CPU_INDEX] + pins)
-    else:
-        run(pip + pins)
+    cuda = kind == "cu128"
+    pins = parse_torch_lock(TORCH_LOCK_CU128 if cuda else TORCH_LOCK_CPU)
+    indexed_pip(pip, pins, args, cuda=cuda, cpu_index=not cuda and args.torch_index == "cpu-index")
 
 
 def cmd_deps(args) -> int:
     mode = resolve_mode(args.mode, phase="install")
     groups = _groups_of(mode)
     torch_kind = args.torch or MODES[mode]["torch"]
-    pip = pip_of(args)
+    directory = studio_dir(mode, args.studio_slot) if args.studio_slot else VENV_DIR
+    py = venv_python(directory=directory)
+    pip = [py, "-m", "pip", "install"]
     print("模式: %s（%s）torch=%s" % (mode, MODES[mode]["label"], torch_kind))
     if not args.no_locks:
         print("使用 locks/ 锁定版本（实测组合，见 VERIFICATION.md）")
@@ -187,8 +202,7 @@ def cmd_deps(args) -> int:
         else:
             lock = PKG_ROOT / "locks" / ("requirements-lock-%s.txt" % g)
             req = lock if lock.is_file() else PKG_ROOT / ("requirements-%s.txt" % g)
-        run(pip + ["-r", str(req)])
-    py = venv_python(create=False)
+        indexed_pip(pip, ["-r", str(req)], args)
     print("依赖安装完成。复查：%s -B scripts/doctor.py" % py)
     return 0
 
@@ -288,23 +302,14 @@ def cmd_wheels(args) -> int:
     torch_kind = args.torch
     if torch_kind == "auto":
         torch_kind = MODES[mode]["torch"] if mode else ("cu128" if physical_nvidia_gpu() else "cpu")
-    if torch_kind == "cu128":
-        run([sys.executable, "-m", "pip", "download", "-d", str(out),
-             "--index-url", args.torch_mirror or CU128_INDEX]
-            + parse_torch_lock(TORCH_LOCK_CU128)
-            + (["--platform", args.platform, "--python-version", args.python_version,
-                "--implementation", "cp", "--only-binary", ":all:"] if args.platform else []))
-    elif torch_kind == "cpu":
-        run([sys.executable, "-m", "pip", "download", "-d", str(out),
-             "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
-            + parse_torch_lock(TORCH_LOCK_CPU)
-            + (["--platform", args.platform, "--python-version", args.python_version,
-                "--implementation", "cp", "--only-binary", ":all:"] if args.platform else []))
+    download = [sys.executable, "-m", "pip", "download", "-d", str(out)]
+    platform_args = (["--platform", args.platform, "--python-version", args.python_version,
+                      "--implementation", "cp", "--only-binary", ":all:"] if args.platform else [])
     pins_for_constraints = []
-    if torch_kind == "cu128":
-        pins_for_constraints = parse_torch_lock(TORCH_LOCK_CU128)
-    elif torch_kind == "cpu":
-        pins_for_constraints = parse_torch_lock(TORCH_LOCK_CPU)
+    if torch_kind in ("cu128", "cpu"):
+        cuda = torch_kind == "cu128"
+        pins_for_constraints = parse_torch_lock(TORCH_LOCK_CU128 if cuda else TORCH_LOCK_CPU)
+        indexed_pip(download, pins_for_constraints + platform_args, args, cuda=cuda)
     constraints = None
     if pins_for_constraints:
         import tempfile
@@ -313,15 +318,9 @@ def cmd_wheels(args) -> int:
             fh.write("\n".join(pins_for_constraints) + "\n")
     try:
         for g in groups:
-            cmd = [sys.executable, "-m", "pip", "download", "-d", str(out),
-                   "--index-url", args.pip_mirror or PIP_MIRRORS["aliyun"]]
-            if constraints:
-                cmd += ["-c", constraints]
-            if args.platform:
-                cmd += ["--platform", args.platform, "--python-version", args.python_version,
-                        "--implementation", "cp", "--only-binary", ":all:"]
-            cmd += ["-r", str(PKG_ROOT / ("requirements-%s.txt" % g))]
-            run(cmd)
+            options = ["-c", constraints] if constraints else []
+            req = PKG_ROOT / ("requirements-%s.txt" % g)
+            indexed_pip(download, options + platform_args + ["-r", str(req)], args)
     finally:
         if constraints:
             try:
@@ -367,6 +366,7 @@ def cmd_check_network(args) -> int:
         "pip-aliyun": PIP_MIRRORS["aliyun"],
         "pip-tsinghua": PIP_MIRRORS["tsinghua"],
         "torch-cu128-aliyun": CU128_INDEX,
+        "torch-cu128-official": CU128_INDEX_FALLBACK,
         "torch-cpu-official": CPU_INDEX,
         "hf-mirror": "https://hf-mirror.com/",
         "huggingface": "https://huggingface.co/",
@@ -417,12 +417,13 @@ def main() -> int:
     p = sub.add_parser("deps")
     p.add_argument("--mode", default="auto", choices=["auto", "lite", "standard", "pro"])
     p.add_argument("--torch", default=None, choices=["cu128", "cpu"], help="覆盖模式默认后端")
-    p.add_argument("--pip-mirror", default=PIP_MIRRORS["aliyun"])
-    p.add_argument("--torch-mirror", default=CU128_INDEX)
+    p.add_argument("--pip-mirror")
+    p.add_argument("--torch-mirror")
     p.add_argument("--torch-index", default=None, choices=[None, "cpu-index"],
                    help="cpu-index = 官方 download.pytorch.org/whl/cpu（默认走 PyPI/阿里镜像）")
     p.add_argument("--no-locks", action="store_true", help="不使用锁定版本（不推荐）")
     p.add_argument("--insecure", action="store_true")
+    p.add_argument("--studio-slot", choices=["a", "b"], help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_deps)
 
     p = sub.add_parser("models")
@@ -440,8 +441,8 @@ def main() -> int:
     p.add_argument("--group", default="all", choices=["core", "separation", "rvc", "lite", "optional", "all"])
     p.add_argument("--torch", default="auto", choices=["auto", "cu128", "cpu", "none"],
                    help="auto = 按模式/硬件选择（lite→cpu，standard/pro→cu128）")
-    p.add_argument("--torch-mirror", default=CU128_INDEX)
-    p.add_argument("--pip-mirror", default=PIP_MIRRORS["aliyun"])
+    p.add_argument("--torch-mirror")
+    p.add_argument("--pip-mirror")
     p.add_argument("--platform", default=None)
     p.add_argument("--python-version", default="311")
     p.add_argument("--out", default=str(PKG_ROOT / "wheels"))

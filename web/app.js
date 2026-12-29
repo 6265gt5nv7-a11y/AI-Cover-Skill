@@ -192,19 +192,22 @@ function updateEstimate(){
  if(!config)return;
  const m=config.modes[$('imode').value],k=$('ivoice').value,n=m.bytes+config.voices[k].bytes;
  const msg=(m.deps.length?'需要安装 '+m.deps.length+' 项依赖，建议预留 '+($('imode').value==='lite'?'6':'12')+' GB。':'依赖已就绪。')+(n?'另需下载模型约 '+mb(n)+'。':'模型已就绪。');
- $('estimate').textContent=msg+' 环境保存在 .venv，模型默认保存在 models/assets。'+voices[k][4]+'。';
+ $('estimate').textContent=msg+' 新依赖单独安装在 .venv-studio-*，模型默认保存在 models/assets。'+voices[k][4]+'。';
  $('install').textContent=n||m.deps.length?'安装所选项目':'使用此配置';
 }
 $('imode').onchange=$('ivoice').onchange=updateEstimate;
 $('refresh').onclick=async()=>{await detect();toast('检测完成')};
+function applyChoice(m,k){
+ mode=m;
+ if(voice===k)updateMode();else selectVoice(k);
+ go('home')
+}
 $('install').onclick=()=>{
  const chosenMode=$('imode').value,chosenVoice=$('ivoice').value;
  const installed=ready(chosenMode,chosenVoice);
- if(!installed&&!confirm($('estimate').textContent+'\n将联网安装，切换模式可能更新现有依赖。继续吗？'))return;
- mode=chosenMode;
- if(voice===chosenVoice)updateMode();else selectVoice(chosenVoice);
- if(installed)return go('home');
- submit({action:'install',mode,voice})
+ if(installed)return applyChoice(chosenMode,chosenVoice);
+ if(!confirm($('estimate').textContent+'\n安装并检查通过后再切换。若默认下载源不可用，会尝试官方源。继续吗？'))return;
+ submit({action:'install',mode:chosenMode,voice:chosenVoice})
 };
 $('lyricsModel').onclick=()=>{if(confirm('下载约 '+mb(config.lyrics)+' 的中文识别模型到本地模型目录？'))submit({action:'lyrics_model'})};
 const clock=t=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
@@ -281,7 +284,7 @@ function showJob(j){
  $('elapsed').textContent='已用 '+clock(elapsed);
  $('stageTime').textContent='本步骤 '+clock(j.stageSeconds||0);
  const meter=$('meter'),known=Number.isFinite(pct);
- meter.classList.toggle('moving',!known);
+ meter.classList.toggle('moving',!known&&j.state==='running');
  if(known)meter.setAttribute('aria-valuenow',pct);else meter.removeAttribute('aria-valuenow');
  $('fill').style.width=known?pct+'%':'0';
  const est=estimate(j.action,j.seconds,j.mode);
@@ -323,9 +326,26 @@ function watch(j){
   }
   if(j.state==='running'){monitor=setTimeout(tick,1000);return}
   setBusy(false);
-  if(j.state==='error'){$('progress').className='error';return}
+  if(j.state==='error'){
+   $('progress').className='error';
+   if(j.action==='install'){
+    await detect();
+    const alt=availableChoice();
+    if(alt){
+     mode=alt.mode;
+     if(alt.voice!==voice)selectVoice(alt.voice);else updateMode();
+     $('activity').textContent=modeNames[mode]+'仍可用，返回工作室即可使用。也可以在这里重试安装。'
+    }
+    $('imode').value=j.mode;$('ivoice').value=j.voice||voice;updateEstimate()
+   }
+   return
+  }
   $('progress').hidden=true;
-  if(['install','lyrics_model'].includes(j.action)){await detect();toast('安装完成，已重新检测');if(ready())go('home')}
+  if(j.action==='install'){
+   await detect();
+   if(ready(j.mode,j.voice)){applyChoice(j.mode,j.voice);toast(modeNames[mode]+'已就绪')}
+   else toast('还有组件未就绪，请重新检测')
+  }else if(j.action==='lyrics_model'){await detect();toast('中文识别模型已就绪')}
   else{items=await request('history');forecast();openWork(j.id)}
  }
  tick()

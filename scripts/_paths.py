@@ -52,12 +52,12 @@ def models_dir() -> Path:
     return PKG_ROOT / "models" / "assets"
 
 
-def venv_python_path() -> str | None:
+def venv_python_path(directory=PKG_ROOT / ".venv") -> str | None:
     """Package-local venv interpreter if install.py created one."""
     if os.name == "nt":
-        p = PKG_ROOT / ".venv" / "Scripts" / "python.exe"
+        p = directory / "Scripts" / "python.exe"
     else:
-        p = PKG_ROOT / ".venv" / "bin" / "python"
+        p = directory / "bin" / "python"
     return str(p) if p.is_file() else None
 
 

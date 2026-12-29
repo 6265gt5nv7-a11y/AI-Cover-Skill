@@ -42,6 +42,11 @@ def begin(job, label, script):
 def observe(job, line):
     job["activity"] = time.monotonic()
     if job["percent"] is None:
+        if line.startswith("[retry-index] "):
+            source = "PyTorch" if "PyTorch" in line else "PyPI"
+            advance(job, 0, "默认源安装失败，正在通过 " + source + " 官方源重试")
+        elif line.startswith("$ ") and " -r " in line and "mirrors.aliyun.com" in line:
+            advance(job, 0, "正在安装翻唱组件")
         return
     match = COMMAND.match(line)
     if match and match[1] in STEPS:

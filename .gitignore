@@ -36,6 +36,8 @@ __pycache__/
 third_party/applio/rvc/models/
 
 .studio-python
+.studio-python-*.json
+.studio-python-*.tmp
 .studio/
 *.aac
 *.opus

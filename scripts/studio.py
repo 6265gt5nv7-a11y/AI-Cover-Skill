@@ -17,7 +17,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from _paths import PKG_ROOT as ROOT, models_dir, manifest, physical_nvidia_gpu, venv_python_path
-from install import MODES
+from install import MODES, studio_dir
+import studio_env
 from voice_presets import PRESETS
 import studio_progress as progress
 
@@ -34,10 +35,14 @@ env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONUNBUFFERE
 env.pop("AI_COVER_SELFTEST", None)
 
 
-def runtime():
-    path = ROOT / ".studio-python"
-    return venv_python_path() or (path.read_text(encoding="utf-8-sig").strip()
-                                  if path.is_file() else sys.executable)
+worker = threading.local()
+
+
+def runtime(mode):
+    py, missing_deps = studio_env.discover()[mode]
+    if not py or missing_deps:
+        raise ValueError("所选模式缺少组件，请先在环境设置中安装")
+    return py
 
 
 def read(path):
@@ -89,15 +94,7 @@ def missing(key):
 
 @app.get("/api/status")
 def status():
-    mods = "torch torchaudio faiss transformers librosa torchcrepe torchfcpe pedalboard pyloudnorm soundfile soxr demucs omegaconf ml_collections rotary_embedding_torch beartype noisereduce onnxruntime numpy scipy click einops"
-    have = []
-    try:
-        probe = subprocess.check_output([runtime(), "-c",
-            "from importlib.util import find_spec;print(' '.join(i for i in '"+mods+"'.split() if find_spec(i)))"],
-            timeout=10, cwd=ROOT)
-        have = probe.decode().split()
-    except (OSError, subprocess.SubprocessError):
-        pass
+    choices = studio_env.discover()
     ff = shutil.which("ffmpeg")
     try:
         rubber = bool(ff and b"rubberband" in subprocess.check_output(
@@ -106,14 +103,11 @@ def status():
         rubber = False
     modes = {}
     for mode in ("lite", "standard", "pro"):
-        required = mods.split()[:11] + ["numpy","scipy","click","einops","onnxruntime"] + (["demucs"] if mode == "lite" else mods.split()[12:16])
-        if mode == "pro":
-            required.append("noisereduce")
-        modes[mode] = dict(deps=sorted(set(required)-set(have)),
+        modes[mode] = dict(deps=choices[mode][1],
                            bytes=sum(missing(k) for k in MODES[mode]["models"]))
     return dict(gpu=GPU, modes=modes, ffmpeg=bool(ff), rubber=rubber,
                 python=".".join(map(str, sys.version_info[:2])), lyrics=missing("lyrics-zh"),
-                onnx="onnxruntime" in have, disk=round(shutil.disk_usage(DATA).free/1e9, 1),
+                onnx=any("onnxruntime" not in deps for _, deps in choices.values()), disk=round(shutil.disk_usage(DATA).free/1e9, 1),
                 voices={k:dict(bytes=missing("voice-"+k), pitch=v[1]) for k,v in PRESETS.items()})
 
 
@@ -163,7 +157,7 @@ class Task(BaseModel):
 
 def run(folder, label, script, *args, py=None):
     progress.begin(job, label, script)
-    cmd = [py or runtime(), "-B", str(ROOT/"scripts"/(script+".py")), *map(str,args)]
+    cmd = [py or worker.python, "-B", str(ROOT/"scripts"/(script+".py")), *map(str,args)]
     with (folder/"run.log").open("a", encoding="utf8") as log:
         with subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, encoding="utf8", errors="replace") as proc:
@@ -172,6 +166,10 @@ def run(folder, label, script, *args, py=None):
                 log.flush()
                 progress.observe(job, line)
             if proc.wait():
+                if script == "install" and args[0] == "deps":
+                    raise ValueError("依赖安装失败，未切换环境。请检查网络和可用空间后重试，详情见运行记录")
+                if script == "install":
+                    raise ValueError("模型下载或校验失败。请检查网络后重试，已通过校验的文件会保留")
                 raise ValueError(label+"未完成，请查看运行记录")
 
 
@@ -249,20 +247,44 @@ def refine(folder, t):
     return info
 
 
+def install_components(folder, t):
+    py = None
+    if t.action == "install":
+        py, deps = studio_env.discover()[t.mode]
+        if deps:
+            slot = studio_env.pending_slot(t.mode)
+            run(folder, "在独立目录安装依赖", "install", "deps", "--mode", t.mode,
+                "--studio-slot", slot, py=sys.executable)
+            py = venv_python_path(studio_dir(t.mode, slot))
+            if not py:
+                raise ValueError("未找到新环境，请重试")
+        progress.begin(job, "检查组件能否加载", "install")
+        with (folder/"run.log").open("a", encoding="utf8") as log:
+            studio_env.verify(py, t.mode, log, GPU)
+        args = ["--mode", t.mode, "--voice", t.voice]
+        keys = MODES[t.mode]["models"] + ["voice-" + t.voice]
+    else:
+        args = ["--ids", "lyrics-zh"]
+        keys = ["lyrics-zh"]
+    run(folder, "下载并校验模型", "install", "models", "--prefer-mirror", *args, py=sys.executable)
+    if any(missing(k) for k in keys):
+        raise ValueError("仍有模型缺失，请查看运行记录")
+    if py:
+        path = Path(py)
+        if path.is_relative_to(ROOT):
+            path = path.relative_to(ROOT)
+        save(studio_env.record(t.mode), {"python": str(path)})
+
+
 def execute(folder,t):
     try:
         if t.action in ("install","lyrics_model"):
-            if t.action=="install":
-                if status()["modes"][t.mode]["deps"]:
-                    run(folder,"安装翻唱环境","install","deps","--mode",t.mode,py=sys.executable)
-                args = ["--mode",t.mode,"--voice",t.voice]
-            else:
-                args = ["--ids","lyrics-zh"]
-            run(folder,"下载并校验模型","install","models","--prefer-mirror",*args)
-            keys = ["lyrics-zh"] if t.action=="lyrics_model" else MODES[t.mode]["models"]+["voice-"+t.voice]
-            if any(missing(k) for k in keys):
-                raise ValueError("仍有模型缺失，请查看运行记录")
+            install_components(folder, t)
         else:
+            mode = t.mode if t.action in ("preview", "full") else read(locate(t.parent)/"result.json")["mode"]
+            if t.action == "preview" and mode == "pro":
+                mode = "standard"
+            worker.python = runtime(mode)
             info = convert(folder,t) if t.action in ("preview","full") else refine(folder,t)
             run(folder,"复查人声","vocal_guard","--lead",DATA/info["lead"],"--out-dir",folder/"check")
             run(folder,"测量响度","verify_mix",DATA/info["audio"],"--target-lufs",-14,"--json",folder/"verify.json")
@@ -290,7 +312,7 @@ def submit(t:Task):
     try:
         folder.mkdir()
         job.clear()
-        job.update(progress.initial(folder.name, t))
+        job.update(progress.initial(folder.name, t), voice=t.voice)
         threading.Thread(target=execute,args=(folder,t),daemon=True).start()
         return progress.snapshot(job)
     except Exception:
