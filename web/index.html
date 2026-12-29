@@ -7,7 +7,7 @@
 <nav><button data-nav="home" class="on"><i data-i="wave"></i>翻唱工作室</button><button data-nav="voices"><i data-i="mic"></i>音色库</button><button data-nav="history"><i data-i="folder"></i>我的作品</button></nav>
 <div class="spacer"></div>
 <div class="bottom"><button data-nav="setup"><i data-i="settings"></i>环境设置</button><button id="help"><i data-i="help"></i>新手指南</button></div>
-<div id="local"><em></em>本地运行 <small>v3.3.1</small></div>
+<div id="local"><em></em>本地运行 <small>v3.4.0</small></div>
 </aside>
 <main><header><div><h1 id="title">翻唱工作室</h1><p id="subtitle">选一首歌，换一种声音。</p></div><button class="status" data-nav="setup" id="status">正在检查环境…</button></header>
 
@@ -41,7 +41,7 @@
 <p id="forecast" aria-live="polite"></p>
 <div class="actions"><span><i data-i="lock"></i>音频仅在本机处理</span><button id="preview" disabled><i data-i="play"></i><span>试听 20 秒</span></button><button id="full" class="primary" disabled><i data-i="wave"></i>完整翻唱</button></div>
 </section>
-<section hidden id="voices"><div class="cards" id="library"></div><p>「使用此音色」会带你回到工作室。「试听作品」只播放本机最近生成的作品，不会切换音色。下载前请核对许可。</p><div id="sampleBox" hidden><b id="sampleName"></b><audio id="sample" controls></audio></div><div id="voiceinfo"></div><button class="primary" data-nav="home">回到翻唱工作室</button></section>
+<section hidden id="voices"><div class="cards" id="library"></div><p>「使用此音色」会带你回到工作室。「试听作品」只播放本机最近生成的作品，不会切换音色。下载前请核对许可。</p><div id="voiceinfo"></div><button class="primary" data-nav="home">回到翻唱工作室</button></section>
 <section hidden id="history">
 <div class="shelf">
  <div class="row wrap">
@@ -61,14 +61,13 @@
  <button id="bulkStar">收藏</button><button id="bulkRestore">恢复</button><button id="bulkRemove" class="danger">删除</button>
 </div>
 <div id="works"></div>
-<div class="row" id="auditionBar" hidden><b id="auditionName"></b><audio id="audition" controls></audio><button id="endAudition" aria-label="关闭试听">×</button></div>
 </section>
 <section hidden id="setup"><div id="checks"></div><div id="installer" class="panel"><h2>选择需要的环境和音色</h2><select id="imode"><option value="lite">轻量 · CPU</option><option value="standard">标准 · 推荐 NVIDIA 显卡</option><option value="pro">专业 · 额外降噪</option></select><select id="ivoice"></select><p id="estimate"></p><button class="primary" id="install" disabled>安装所选项目</button><button id="refresh">重新检测</button><button data-nav="home">返回工作室</button></div><div class="panel"><h2>中文歌词辅助纠音</h2><p id="lyricStatus"></p><button id="lyricsModel">安装中文识别模型</button></div></section>
 <section hidden id="editor">
 <button class="link" id="backToWorks">‹ 返回我的作品</button>
 <div class="panel"><div class="row"><b id="track"></b><a class="primary" id="download" download>下载 WAV</a></div>
 <p id="metrics"></p><div id="ab" class="row"><button id="before">A · 修改前</button><button id="after" class="on">B · 当前版本</button><button id="undo">撤销本次修改</button></div>
-<audio controls id="player"></audio><canvas id="waveform" height="120"></canvas>
+<div class="row" id="editTransport"><button id="editPlay" aria-label="播放当前版本"><i data-i="play"></i></button><input id="editSeek" aria-label="当前版本播放位置" type="range" min="0" value="0" step=".01"><output id="editClock"></output></div><canvas id="waveform" height="120"></canvas>
 <div class="row wrap"><span>拖选波形，或输入起止秒数</span><label>从 <input id="from" type="number" min="0" step=".01"></label><label>到 <input id="to" type="number" min="0" step=".01"> 秒</label><button id="loop">试听选区</button></div>
 <div id="risks"></div></div>
 <div class="panel"><h2>局部精修</h2><div id="tools"></div><p id="editTip"></p>
@@ -79,12 +78,19 @@
 </section>
 <div id="progress" hidden role="status"><div class="row"><b id="step"></b><span id="elapsed"></span></div><div class="bar" id="meter" role="progressbar" aria-label="预计制作进度" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div><div class="row wrap" id="times"><strong id="eta"></strong><small id="stageTime"></small></div><p id="activity"></p><details><summary>查看运行记录</summary><pre id="logs"></pre></details></div>
 </main>
+<div id="auditionBar" hidden role="region" aria-label="作品播放器">
+ <div class="row">
+  <button id="nowPlaying" title="查看正在播放的作品"><span id="auditionFace" aria-hidden="true"></span><span><b id="auditionName"></b><small id="auditionInfo"></small></span></button>
+  <audio id="audition" controls aria-label="作品播放控制"></audio>
+  <button id="endAudition" title="关闭播放器" aria-label="关闭播放器">×</button>
+ </div>
+</div>
 <dialog id="workDialog" aria-labelledby="workHeading">
 <form id="workForm"><h2 id="workHeading"></h2><p id="workNote"></p>
 <input type="text" id="workTitle" maxlength="80" aria-label="作品名称" placeholder="留空可恢复原文件名">
 <p id="workError" role="alert"></p>
 <div class="row"><button type="button" id="cancelWork">取消</button><button class="primary" id="confirmWork" type="submit">保存</button></div>
 </form></dialog>
-<dialog id="guide"><h2>第一次使用声屿</h2><ol><li>打开「环境设置」，按提示安装。普通电脑选轻量，只下载想试的音色即可。</li><li>选择有使用权的歌曲，先播放原曲，把试听起点拖到有人唱的位置。</li><li>选一个音色，先试听再生成整首。处理中请保持启动窗口开启。</li><li>在「我的作品」里展开同名歌曲的其他版本，可以收藏、重命名或批量删除。误删可从回收站恢复。</li><li>打开「试听与精修」，拖选波形做精修，切换 A/B 比较，满意后下载 WAV。</li></ol><p>结果和分轨保存在项目的 .studio 文件夹，清理前请先导出成品。</p><button class="primary" id="got">知道了</button></dialog>
+<dialog id="guide"><h2>第一次使用声屿</h2><ol><li>打开「环境设置」，按提示安装。普通电脑选轻量，只下载想试的音色即可。</li><li>选择有使用权的歌曲，先播放原曲，把试听起点拖到有人唱的位置。</li><li>选一个音色，先试听再生成整首。处理中请保持启动窗口开启。</li><li>在「我的作品」里展开同名歌曲的其他版本，可以收藏、重命名或批量删除。误删可从回收站恢复。</li><li>点作品头像播放后可以切换页面，底部播放器会继续播放。点击曲名可回到对应作品。</li><li>打开「试听与精修」，拖选波形做精修，切换 A/B 比较，满意后下载 WAV。</li></ol><p>结果和分轨保存在项目的 .studio 文件夹，清理前请先导出成品。</p><button class="primary" id="got">知道了</button></dialog>
 <div id="toast" role="alert" hidden></div>
 </body></html>

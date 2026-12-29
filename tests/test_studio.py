@@ -1,4 +1,5 @@
 """Read-only smoke checks for a running studio. No model download or inference."""
+from html.parser import HTMLParser
 import json
 import os
 import unittest
@@ -22,6 +23,27 @@ class StudioTest(unittest.TestCase):
         self.assertIn('id="waveform"', page)
         for file in ("icon.svg", "style.css", "app.js", "library.css", "library.js"):
             self.assertTrue(get("/assets/" + file))
+
+    def test_shared_player_outside_pages(self):
+        class Media(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.page = None
+                self.players = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "section":
+                    self.page = dict(attrs).get("id")
+                if tag == "audio":
+                    self.players.append((dict(attrs).get("id"), self.page))
+
+            def handle_endtag(self, tag):
+                if tag == "section":
+                    self.page = None
+
+        html = Media()
+        html.feed(get("/").decode())
+        self.assertCountEqual(html.players, [("original", "home"), ("audition", None)])
 
     def test_local_boundary(self):
         for path, headers in [("/api/status", {"Origin": "https://example.org"}),

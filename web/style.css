@@ -73,6 +73,4 @@ main{margin-left:212px;padding:36px clamp(28px,5vw,90px) 40px;max-width:1480px}m
 .voiceButtons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #voiceinfo .voiceButtons button{margin:0}
 #voiceinfo [data-sample]{color:#b23b18;background:#fff7f2;border-color:#ffe1cf}
-#sampleBox{padding:14px 20px;background:white;border:1px solid var(--edge);border-radius:16px;overflow-wrap:anywhere}
-#sample{margin:8px 0 0}
 @media(max-width:640px){#voiceinfo .voiceButtons{width:100%}#voiceinfo .voiceButtons button{flex:1}}

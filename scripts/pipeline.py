@@ -206,7 +206,7 @@ def main() -> int:
     for cmd in steps:
         timing[str(cmd[2] if len(cmd) > 2 else cmd[1])] = run(cmd, args.dry_run, args.retries)
 
-    report = {"skill_version": "3.3.1", "dry_run": args.dry_run, "out_dir": str(out),
+    report = {"skill_version": "3.4.0", "dry_run": args.dry_run, "out_dir": str(out),
               "mode": args.mode, "style": args.style, "voice": args.voice, "finish_plan": args.finish_plan, "eq_flags": args.eq_flags,
               "params": {k: getattr(args, k) for k in
                          ("pitch", "protect", "index_rate", "f0_method", "denoise", "target_lufs", "mix_profile", "clarity", "lead_gain")},

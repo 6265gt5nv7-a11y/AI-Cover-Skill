@@ -43,10 +43,46 @@
 #works .trash:hover,button.danger,#workError{color:#b33722}
 button.danger:hover,#works .trash:hover{background:#fff1eb}
 .shelfEmpty{text-align:center;padding:54px 16px;color:#716a63}
-#auditionBar{position:sticky;bottom:12px;z-index:2;border-radius:18px;box-shadow:0 4px 30px #3921151a;background:#fff;border:1px solid var(--edge);padding:10px 16px}
-#auditionBar b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#audition{width:56%;margin:0}
-#endAudition{padding:4px 10px;font-size:20px}
+/* Reserve the player's actual height, including wrapped controls on small screens. */
+body{--sidebar:212px;--player-height:0px}
+body:has(#auditionBar:not([hidden])) main{padding-bottom:calc(22px + var(--player-height))}
+body:has(#auditionBar:not([hidden])) main :focus-visible{scroll-margin-bottom:calc(15px + var(--player-height))}
+#progress:not(.error){bottom:calc(16px + var(--player-height));max-height:calc(100dvh - 32px - var(--player-height));overflow:auto}
+#toast{bottom:calc(22px + var(--player-height))}
+#auditionBar{position:fixed;z-index:6;left:var(--sidebar);right:0;bottom:0;background:#fff;border-top:1px solid var(--edge);box-shadow:0 -6px 26px #4926170c;padding:12px clamp(28px,5vw,90px) calc(12px + env(safe-area-inset-bottom))}
+#auditionBar>.row{max-width:1100px;margin:auto;gap:18px}
+#nowPlaying{flex:1;min-width:0;justify-content:flex-start;text-align:left;padding:0;border:none;gap:12px}
+#nowPlaying:hover{box-shadow:none;color:#b33d1d}
+#auditionFace{position:relative;display:flex;flex:none}
+#auditionFace .face{width:45px;height:45px;margin:0}
+.playing #auditionFace:after{content:'';position:absolute;bottom:0;right:0;background:#36aa78;border:2px solid white;width:9px;height:9px;border-radius:50%}
+#nowPlaying span:last-child{min-width:0}
+#nowPlaying b,#nowPlaying small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#nowPlaying small{color:var(--sub);font-weight:400;margin-top:2px}
+#audition{width:55%;margin:0}
+#endAudition{padding:2px 9px;font:24px/1.25 sans-serif;color:#796c64;border-color:transparent}
+#editTransport{margin-block:15px;font-size:13px;font-variant-numeric:tabular-nums}
+#editTransport button{margin:0;padding:9px;border-radius:50%;background:var(--soft);color:#bd3918;border:0}
+#editSeek{min-width:0;flex:1;cursor:pointer}
+@media(min-width:1692px){
+ body{--sidebar:calc(50vw - 634px)}
+ #auditionBar{left:212px;padding-left:calc(50vw - 550px)}
+ #auditionBar>.row{margin-left:0}
+}
+@media(min-width:851px) and (max-height:905px){
+ body:has(#auditionBar:not([hidden])) #home .heading{margin:12px 0 7px}
+ body:has(#auditionBar:not([hidden])) #drop{padding-block:11px;min-height:132px}
+ body:has(#auditionBar:not([hidden])) #cards .voice{padding-block:7px}
+ body:has(#auditionBar:not([hidden])) #cards .face{width:42px;height:42px;margin-bottom:0}
+ body:has(#auditionBar:not([hidden])) .actions{margin-top:8px}
+ body:has(#auditionBar:not([hidden])) #forecast{margin-top:7px}
+}
+@media(max-width:1080px){body{--sidebar:176px}#auditionBar{padding-inline:25px}}
+@media(max-width:850px){body{--sidebar:0px}#auditionBar{padding-inline:16px}}
+@media(max-width:640px){.actions{bottom:var(--player-height)}}
+@media(min-width:641px) and (max-height:740px){
+ body:has(#auditionBar:not([hidden])) .actions{position:sticky;bottom:var(--player-height);background:var(--paper);padding:8px 0}
+}
 #workDialog p{margin-top:12px;overflow-wrap:anywhere}
 #workTitle{width:100%;margin-top:16px}
 #workDialog .row{justify-content:flex-end}
@@ -67,6 +103,9 @@ button.danger:hover,#works .trash:hover{background:#fff1eb}
  .groupHead{padding:12px 14px;gap:6px}
  .groupHead h2{font-size:14px}
  #selection{padding:10px;font-size:13px}
- #auditionBar{flex-wrap:wrap}
+ #auditionBar{padding-top:8px;padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+ #auditionBar>.row{flex-wrap:wrap;gap:7px}
+ #auditionFace .face{width:36px;height:36px}
+ #nowPlaying{gap:9px}
  #audition{width:100%;order:2}
 }

@@ -1,7 +1,7 @@
 'use strict';
 // Keep the editor, reference chooser and voice samples limited to active works.
 let shelf='all', trashed=[], filtered=[], managing=false, writing=false, libraryRequest=0;
-const selected=new Set(), expanded=new Set(), audition=$('audition');
+const selected=new Set(), expanded=new Set();
 const workName=r=>r.title||r.name;
 const workDate=t=>new Date(t*1000).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 const shelfLabel={all:'全部作品',stars:'收藏',trash:'回收站'};
@@ -10,6 +10,9 @@ for(const [key,v] of Object.entries(voices))$('byVoice').add(new Option(v[0],key
 function setLibrary(rows){
  items=rows.filter(r=>!r.deleted);
  trashed=rows.filter(r=>r.deleted).sort((a,b)=>b.deleted-a.deleted);
+ const playing=rows.find(r=>r.id===player.dataset.id);
+ if(playing)describeTrack(playing);
+ else if(player.dataset.id)stopAudition();
  forecast();renderShelf()
 }
 async function historyList(){
@@ -23,7 +26,7 @@ function resetFilters(){
  filterChanged()
 }
 function filterChanged(){
- selected.clear();stopAudition();renderShelf()
+ selected.clear();renderShelf()
 }
 $('findWork').oninput=filterChanged;
 $('byKind').onchange=$('byVoice').onchange=$('byOrder').onchange=filterChanged;
@@ -119,28 +122,70 @@ function renderShelf(){
  $('works').innerHTML=html;
  syncChecks();syncAudition()
 }
+// All work views share one persistent media element. Navigation never reloads it.
+const bar=$('auditionBar');
+new ResizeObserver(()=>{
+ document.body.style.setProperty('--player-height',bar.offsetHeight+'px')
+}).observe(bar);
+function describeTrack(row){
+ $('auditionName').textContent=workName(row);
+ $('auditionInfo').textContent=[voices[row.voice][0],modeNames[row.mode],labels[row.action],row.deleted?'回收站':''].filter(Boolean).join(' · ');
+ $('auditionFace').innerHTML=face(row.voice);
+ $('nowPlaying').title=workName(row)+(row.deleted?' · 查看回收站':' · 试听与精修')
+}
 function syncAudition(){
+ const playing=!player.paused&&!!player.dataset.id;
+ bar.classList.toggle('playing',playing);
  for(const btn of all('.quickPlay')){
-  const active=btn.closest('.work').dataset.id===audition.dataset.id&&!audition.paused;
+  const active=playing&&btn.closest('.work').dataset.id===player.dataset.id;
   btn.classList.toggle('playing',active);
   btn.setAttribute('aria-label',active?'暂停播放':'播放作品');
   btn.querySelector('i').innerHTML=icon(active?'pause':'play')
  }
+ syncSampleButtons();syncEdit()
 }
 function stopAudition(){
- audition.pause();audition.removeAttribute('src');delete audition.dataset.id;
- audition.load();$('auditionBar').hidden=true
+ stopAt=0;player.pause();player.removeAttribute('src');delete player.dataset.id;
+ player.load();bar.hidden=true;syncAudition()
 }
 $('endAudition').onclick=stopAudition;
-audition.onplay=audition.onpause=audition.onended=syncAudition;
-async function playWork(row){
- if(audition.dataset.id===row.id&&!audition.paused){audition.pause();return}
- if(audition.dataset.id!==row.id){
-  audition.dataset.id=row.id;audition.src='/api/audio/'+row.id
+$('nowPlaying').onclick=()=>{
+ const id=player.dataset.id;
+ if(trashed.some(r=>r.id===id)){
+  shelf='trash';resetFilters();go('history')
+ }else if(activePage!=='editor'||!editIsCurrent())openWork(id)
+};
+for(const event of ['play','pause','ended'])player.addEventListener(event,syncAudition);
+function selectTrack(row,position){
+ stopAt=0;
+ if(player.dataset.id!==row.id){
+  player.dataset.id=row.id;player.src='/api/audio/'+row.id
  }
- $('auditionName').textContent=workName(row)+' · '+voices[row.voice][0]+' · '+labels[row.action];
- $('auditionBar').hidden=false;
- try{await audition.play()}catch(e){if(e.name!=='AbortError')toast('无法播放，请检查本地文件')}
+ if(position!==undefined)player.currentTime=position;
+ describeTrack(row);bar.hidden=false;
+ syncAudition()
+}
+let segmentFrame;
+function checkSegment(){
+ if(!stopAt||player.paused)return;
+ if(player.currentTime>=stopAt){stopAt=0;player.pause();return}
+ segmentFrame=requestAnimationFrame(checkSegment)
+}
+player.addEventListener('pause',()=>{if(player.paused)stopAt=0});
+player.addEventListener('timeupdate',()=>{
+ if(stopAt&&player.currentTime>=stopAt){stopAt=0;player.pause()}
+});
+async function playWork(row,position,end=0){
+ if(position===undefined&&player.dataset.id===row.id&&!player.paused){player.pause();return}
+ selectTrack(row,position);
+ stopAt=end;
+ cancelAnimationFrame(segmentFrame);
+ try{
+  await player.play();
+  if(end&&stopAt===end&&player.dataset.id===row.id)checkSegment()
+ }catch(e){
+  if(e.name!=='AbortError')toast('无法播放，请检查本地文件')
+ }
 }
 
 let pendingChange;
@@ -181,22 +226,12 @@ async function changeWorks(cmd){
  }
  writing=true;$('confirmWork').disabled=$('cancelWork').disabled=true;
  try{
-  if(['trash','purge','restore'].includes(cmd.action)){
-   stopAudition();
-   for(const a of [$('sample'),$('player')]){
-    if(cmd.ids.some(id=>a.src.endsWith('/'+id))){
-     a.pause();a.removeAttribute('src');a.load();delete a.dataset.id
-    }
-   }
-  }
+  if(cmd.action==='purge'&&cmd.ids.includes(player.dataset.id))stopAudition();
   ++libraryRequest;
   const rows=await request('works',cmd);
   if(dialog.open)dialog.close();
   selected.clear();managing=false;
-  if(cmd.action==='rename'&&cmd.ids[0]===audition.dataset.id){
-   const playing=rows.find(r=>r.id===cmd.ids[0]);
-   if(playing)$('auditionName').textContent=workName(playing)+' · '+voices[playing.voice][0]+' · '+labels[playing.action]
-  }
+  if(cmd.action==='trash'&&cmd.ids.includes(player.dataset.id))stopAudition();
   setLibrary(rows);
   const msg={rename:'作品名称已更新',favorite:'已收藏',unfavorite:'已取消收藏',trash:'已移入回收站，可在回收站恢复',restore:'已恢复到全部作品',purge:'已彻底删除'};
   toast(msg[cmd.action]+(cmd.ids.length>1?' · '+cmd.ids.length+' 项':''))

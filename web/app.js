@@ -62,8 +62,8 @@ async function request(path,data){
 window.addEventListener('unhandledrejection',e=>toast(e.reason.message||'无法连接本地工作室，请重新启动'));
 function go(page){
  const fromEditor=activePage==='editor'&&item;
- if(activePage==='history')stopAudition();
- $('original').pause();$('player').pause();$('sample').pause();activePage=page;
+ if(page!=='home')$('original').pause();
+ activePage=page;
  for(const id in pages)$(id).hidden=id!==page;
  [$('title').textContent,$('subtitle').textContent]=pages[page];
  all('aside button').forEach(b=>b.classList.toggle('on',b.dataset.nav===(page==='editor'?'history':page)));
@@ -232,7 +232,7 @@ $('install').onclick=()=>{
 };
 $('lyricsModel').onclick=()=>{if(confirm('下载约 '+mb(config.lyrics)+' 的中文识别模型到本地模型目录？'))submit({action:'lyrics_model'})};
 const clock=t=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
-const original=$('original'),player=$('player'),wave=$('waveform'),offset=$('offset');
+const original=$('original'),player=$('audition'),wave=$('waveform'),offset=$('offset');
 function setSong(id,name,time){
  song=id;nameOfSong=name;$('filename').textContent=name;$('empty').hidden=true;$('song').hidden=false;
  original.onloadedmetadata=()=>{
@@ -266,7 +266,7 @@ function setBusy(value){
 }
 async function submit(data){
  if(busy)return toast('已有任务正在运行');
- original.pause();player.pause();setBusy(true);
+ original.pause();setBusy(true);
  try{const j=await request('task',data);watch(j)}catch(e){setBusy(false);throw e}
 }
 // Typical duration ranges, calibrated with recent runs on this computer.
@@ -382,9 +382,11 @@ function generate(preview){
  submit({seconds:original.duration,action:preview?'preview':'full',song,voice,mode,pitch,start:preview?+offset.value:0,duration:preview?Math.min(+$('duration').value,Math.floor(original.duration)):20,soft:$('soft').checked})
 }
 $('preview').onclick=()=>generate(true);$('full').onclick=()=>generate(false);
-let peaks=[],drag=null,stopAt=0;
+let peaks=[],drag=null,stopAt=0,editRow=null,editTime=0,waveRequest=0;
+original.addEventListener('play',()=>{if(!original.paused)player.pause()});
+player.addEventListener('play',()=>{if(!player.paused)original.pause()});
 function syncSampleButtons(){
- const audio=$('sample');
+ const audio=player;
  for(const btn of all('[data-sample]')){
   const playing=btn.dataset.sample===audio.dataset.id&&!audio.paused;
   btn.textContent=playing?'暂停播放':'试听作品';
@@ -392,12 +394,9 @@ function syncSampleButtons(){
   btn.setAttribute('aria-label',btn.textContent+' · '+voices[key][0])
  }
 }
-$('sample').onplay=$('sample').onpause=$('sample').onended=syncSampleButtons;
 async function samples(){
  const list=await request('history');
- if(!list.some(row=>row.id===$('sample').dataset.id)){
-  $('sampleBox').hidden=true;$('sample').removeAttribute('src');delete $('sample').dataset.id
- }
+ items=list;
  all('[data-sample]').forEach(b=>b.remove());
  for(const b of all('[data-use]')){
   const r=list.find(x=>x.voice===b.dataset.use);
@@ -406,16 +405,7 @@ async function samples(){
   btn.dataset.sample=r.id;
   btn.textContent='试听作品';
   btn.setAttribute('aria-label','试听作品 · '+voices[r.voice][0]);
-  btn.onclick=async()=>{
-   const a=$('sample');
-   if(a.dataset.id===r.id&&!a.paused){a.pause();return}
-   if(a.dataset.id!==r.id){
-    a.pause();a.dataset.id=r.id;a.src='/api/audio/'+r.id;
-    $('sampleName').textContent=voices[r.voice][0]+' · '+(r.title||r.name);
-   }
-   $('sampleBox').hidden=false;
-   try{await a.play()}catch(e){if(e.name!=='AbortError')toast('作品暂时无法播放，请在「我的作品」中检查文件')}
-  };
+  btn.onclick=()=>playWork(r);
   b.before(btn)
  }
  syncSampleButtons()
@@ -438,17 +428,50 @@ function openWork(id){
 $('useSong').onclick=()=>{mode=item.mode;selectVoice(item.voice);$('pitch').value=item.pitch;$('soft').checked=item.soft;go('home');setSong(item.song,item.name,item.start)};
 $('undo').onclick=()=>openWork(item.parent);
 $('before').onclick=()=>switchVersion(true);$('after').onclick=()=>switchVersion(false);
+function editIsCurrent(){
+ return !!editRow&&player.dataset.id===editRow.id
+}
+function syncEdit(){
+ if(!editRow||activePage!=='editor')return;
+ if(editIsCurrent())editTime=player.currentTime;
+ const playing=editIsCurrent()&&!player.paused;
+ const label=playing?'暂停当前版本':'播放当前版本';
+ if($('editPlay').getAttribute('aria-label')!==label){
+  $('editPlay').setAttribute('aria-label',label);
+  $('editPlay').querySelector('i').innerHTML=icon(playing?'pause':'play')
+ }
+ $('editSeek').value=editTime;
+ $('editClock').value=clock(editTime)+' / '+clock(item.seconds);
+ draw()
+}
+$('editPlay').onclick=()=>{
+ if(editIsCurrent()&&!player.paused){player.pause();return}
+ playWork(editRow,(editIsCurrent()&&player.ended)||editTime>=item.seconds?0:editTime)
+};
+$('editSeek').oninput=()=>{
+ editTime=+$('editSeek').value;
+ if(editIsCurrent()){stopAt=0;player.currentTime=editTime}
+ syncEdit()
+};
 async function switchVersion(before,reset=false){
- const pos=reset?0:player.currentTime,playing=!reset&&!player.paused;
- const src='/api/audio/'+(before?item.parent:item.id);
- stopAt=0;$('before').classList.toggle('on',before);$('after').classList.toggle('on',!before);
+ const current=editIsCurrent(),playing=!reset&&current&&!player.paused;
+ const pos=reset?0:current?player.currentTime:editTime;
+ editRow=before?items.find(r=>r.id===item.parent):item;
+ if(!editRow)return toast('找不到上一版，请重新打开作品');
+ editTime=pos;
+ const src='/api/audio/'+editRow.id,seq=++waveRequest;
+ $('before').classList.toggle('on',before);$('after').classList.toggle('on',!before);
  $('apply').disabled=busy||before;
- player.onloadedmetadata=()=>{player.currentTime=pos;if(playing)player.play()};
- player.src=src;peaks=[];draw();
+ $('editSeek').max=item.seconds;
+ if(!reset&&current){
+  if(playing)playWork(editRow,pos);
+  else selectTrack(editRow,pos)
+ }
+ peaks=[];syncEdit();
  const raw=await (await fetch(src)).arrayBuffer();
  const context=new OfflineAudioContext(1,1,11025);
  const data=(await context.decodeAudioData(raw)).getChannelData(0);
- if(player.getAttribute('src')!==src)return;
+ if(seq!==waveRequest)return;
  const count=850;let max=.001;
  for(let i=0;i<count;i++){
   let peak=0;for(let n=Math.floor(i*data.length/count);n<(i+1)*data.length/count;n++)peak=Math.max(peak,Math.abs(data[n]));
@@ -464,7 +487,7 @@ function draw(){
   const amp=(peaks[Math.floor(x/w*peaks.length)]||.016)*105;
   c.fillStyle=x>=a&&x<=b?'#ed5425':'#99928c';c.fillRect(x,h/2-amp,4,amp*2)
  }
- c.fillStyle='#272321';c.fillRect(player.currentTime/item.seconds*w,0,3,h)
+ c.fillStyle='#272321';c.fillRect(editTime/item.seconds*w,0,3,h)
 }
 function range(a,b){$('from').value=a.toFixed(2);$('to').value=b.toFixed(2);$('stable').value=(a+Math.min(.35,(b-a)*.5)).toFixed(2);draw()}
 function at(e){return Math.min(1,Math.max(0,(e.clientX-wave.getBoundingClientRect().left)/wave.clientWidth))*item.seconds}
@@ -474,10 +497,11 @@ wave.onpointerup=e=>{if(drag!==null&&Math.abs(drag-at(e))<.03)range(drag,Math.mi
 wave.onpointercancel=()=>drag=null;
 $('from').oninput=$('to').oninput=draw;new ResizeObserver(draw).observe(wave);
 function listen(){
- stopAt=+$('to').value;player.currentTime=+$('from').value;player.play();
- function check(){if(!stopAt||player.paused)return;if(player.currentTime>=stopAt){stopAt=0;player.pause()}else requestAnimationFrame(check)}check()
+ playWork(editRow,+$('from').value,+$('to').value)
 }
-$('loop').onclick=listen;player.ontimeupdate=draw;player.onpause=()=>stopAt=0;
+$('loop').onclick=listen;
+player.addEventListener('timeupdate',syncEdit);
+player.addEventListener('seeked',syncEdit);
 const tips={
  legato:'拖选 0.5–30 秒的完整乐句，可保留原唱的气声、转音和部分音色。变调需 FFmpeg 支持 rubberband。',
  soften:'选中突出的字，至少 0.08 秒。轻微降低音量与高频。',
